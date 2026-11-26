@@ -2,7 +2,7 @@
 import React from 'react';
 import { useRouter } from 'next/navigation';
 import { Logo } from '../common/Logo';
-import { Mail, MessageCircle, MapPin, ChevronRight, Sparkles, ArrowUpRight } from 'lucide-react';
+import { Mail, MessageCircle, MapPin, ChevronRight } from 'lucide-react';
 import { playMicroClick } from '../../helpers/audio';
 
 export const Footer: React.FC = () => {

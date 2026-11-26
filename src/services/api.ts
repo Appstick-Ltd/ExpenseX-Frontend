@@ -3,22 +3,36 @@
  * Handles all network requests to the ExpenseX backend.
  */
 
-// Dynamically read the base URL from local storage, Vite environment, or fall back to local/production endpoint
+// Dynamically read the base URL from local storage, Next.js/Vite environment, or fall back to production endpoint
 export function getApiBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = window.localStorage.getItem('expensex_api_base_url');
+      if (saved && saved.trim()) return saved.trim().replace(/\/+$/, '');
+    } catch { }
+  }
+
+  let nextPublicUrl: string | undefined;
   try {
-    const saved = localStorage.getItem('expensex_api_base_url');
-    if (saved && saved.trim()) return saved.trim().replace(/\/+$/, '');
-  } catch { }
-  const raw = (import.meta as any).env?.VITE_API_BASE_URL || 'https://backend.expensexai.com/api/v1';
+    nextPublicUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
+  } catch {
+    nextPublicUrl = undefined;
+  }
+
+  const raw =
+    nextPublicUrl ||
+    (import.meta as any).env?.VITE_API_BASE_URL ||
+    'https://backend.expensexai.com/api/v1';
   return raw.replace(/\/+$/, '');
 }
 
 export function setApiBaseUrl(url: string): void {
+  if (typeof window === 'undefined') return;
   try {
     if (!url) {
-      localStorage.removeItem('expensex_api_base_url');
+      window.localStorage.removeItem('expensex_api_base_url');
     } else {
-      localStorage.setItem('expensex_api_base_url', url.trim().replace(/\/+$/, ''));
+      window.localStorage.setItem('expensex_api_base_url', url.trim().replace(/\/+$/, ''));
     }
   } catch { }
 }

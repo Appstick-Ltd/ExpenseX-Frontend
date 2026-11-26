@@ -5,9 +5,8 @@ import { TypewriterText } from '../ui/TypewriterText';
 import { Card3DTilt } from '../ui/Card3DTilt';
 import { ParticleField } from '../ui/3d/ParticleField';
 import { HERO_DATA, STORE_LINKS } from '../../helpers/constants';
-import { ChevronRight, Users, ArrowRight, Cpu, Shield, Lock, Smartphone } from 'lucide-react';
+import { Users, Cpu, Shield, Lock } from 'lucide-react';
 import { playMicroClick } from '../../helpers/audio';
-import { openEarlyAccessModal } from '../../helpers/modalEvents';
 
 export const Hero: React.FC = () => {
   const handleScrollTo = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {

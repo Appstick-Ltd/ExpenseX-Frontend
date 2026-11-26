@@ -18,7 +18,6 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   Activity,
   Menu,
   X,

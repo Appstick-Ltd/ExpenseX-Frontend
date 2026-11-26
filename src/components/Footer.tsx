@@ -1,6 +1,6 @@
 import React from 'react';
 import { Logo } from './Logo';
-import { Mail, MessageCircle, MapPin, ChevronRight, Sparkles, ArrowUpRight } from 'lucide-react';
+import { Mail, MessageCircle, MapPin, ChevronRight } from 'lucide-react';
 import { playMicroClick } from '../utils/audio';
 
 export const Footer: React.FC = () => {

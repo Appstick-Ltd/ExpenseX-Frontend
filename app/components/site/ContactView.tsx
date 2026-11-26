@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Mail, MapPin, Building2, Send, CheckCircle2, MessageCircle, Clock, Sparkles } from 'lucide-react';
+import { ArrowLeft, Mail, MapPin, Building2, Send, CheckCircle2, MessageCircle, Clock } from 'lucide-react';
 import { Card3DTilt } from '../ui/Card3DTilt';
 import { playMicroClick } from '../../helpers/audio';
 

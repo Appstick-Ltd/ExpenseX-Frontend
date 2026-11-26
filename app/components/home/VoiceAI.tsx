@@ -1,6 +1,6 @@
 'use client';
 import React, { useState } from 'react';
-import { Mic, ArrowRight, Sparkles, CheckCircle2, Shield, Volume2, Cpu, Tag, Calendar, DollarSign, Utensils, Car, ShoppingBag, Briefcase } from 'lucide-react';
+import { Mic, Sparkles, Shield, Cpu, Utensils, Car, ShoppingBag, Briefcase } from 'lucide-react';
 import { Card3DTilt } from '../ui/Card3DTilt';
 import { playMicroClick } from '../../helpers/audio';
 import { triggerHaptic } from '../../helpers/haptics';

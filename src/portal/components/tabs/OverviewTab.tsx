@@ -1,5 +1,5 @@
 'use client';
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Users,
   Crown,
@@ -7,11 +7,6 @@ import {
   Zap,
   ChevronDown,
   RefreshCw,
-  TrendingUp,
-  TrendingDown,
-  ArrowUpRight,
-  Shield,
-  CreditCard,
 } from 'lucide-react';
 import { getAdminOverview, getStoredAdminUser, getSubscriptionHistory, getUsers } from '../../services/portalApi';
 import { get } from '../../../../app/helpers/api';
@@ -62,6 +57,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
 
   // Dynamic API Telemetry State
   const [dashboardData, setDashboardData] = useState<any>(null);
+  const hasLoadedRef = useRef(false);
 
   // Dynamic greeting based on current time
   const greeting = useMemo(() => {
@@ -85,7 +81,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
   const fetchDashboardData = useCallback(async (period: string = revenuePeriod, isManualRefresh = false) => {
     if (isManualRefresh) {
       setRefreshing(true);
-    } else if (!dashboardData) {
+    } else if (!hasLoadedRef.current) {
       setLoading(true);
     }
 
@@ -107,11 +103,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
       if (resUsers?.status === 'fulfilled' && resUsers.value) {
         const uVal: any = resUsers.value;
         const totalRegistered = uVal?.data?.meta?.total ?? uVal?.meta?.total;
-        if (totalRegistered && overviewData) {
+        if (totalRegistered !== undefined && totalRegistered !== null) {
+          if (!overviewData) overviewData = {};
           if (!overviewData.kpi) overviewData.kpi = {};
-          overviewData.kpi.totalUsers = totalRegistered;
+          overviewData.kpi.totalUsers = Number(totalRegistered) || 0;
           if (overviewData.usersByPlan) {
-            overviewData.usersByPlan.totalUsers = totalRegistered;
+            overviewData.usersByPlan.totalUsers = Number(totalRegistered) || 0;
           }
         }
       }
@@ -131,15 +128,6 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
       setRawSubs(subItems);
 
       // 2. Genuine Multi-Currency to USD Calculation (Google Finance live benchmarks)
-      const CURRENCY_TO_USD: Record<string, number> = {
-        USD: 1.0,
-        BDT: 0.0081,
-        JPY: 0.0065,
-        EUR: 1.08,
-        GBP: 1.30,
-        INR: 0.0107, // Google Finance: 1 USD ≈ 93.5 INR -> 550 INR ≈ $5.89 USD
-      };
-
       const now = new Date();
       const curYear = now.getFullYear();
       const curMonth = now.getMonth(); // 0-indexed (e.g. 10 for Nov)
@@ -151,7 +139,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
         const amt = Number(item.amount) || 0;
         if (amt > 0) {
           const curr = (item.currency || 'USD').toUpperCase();
-          const rate = CURRENCY_TO_USD[curr] ?? 1.0;
+          const rate = GLOBAL_CURRENCY_META[curr]?.toUsdRate ?? 1.0;
           const usd = amt * rate;
           realTotalUsd += usd;
 
@@ -268,6 +256,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
         });
       }
 
+      hasLoadedRef.current = true;
       setDashboardData(overviewData);
     } catch (err) {
       console.warn('Dashboard telemetry fetch notice:', err);
@@ -275,26 +264,27 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [revenuePeriod, dashboardData]);
+  }, [revenuePeriod]);
 
   useEffect(() => {
     fetchDashboardData(revenuePeriod);
-  }, [revenuePeriod]);
+  }, [fetchDashboardData, revenuePeriod]);
 
-  // Dynamic KPI extraction with fallback
-  const kpi = dashboardData?.kpi || {
-    totalUsers: 0,
-    totalUsersGrowth: 0,
-    totalUsersSparkline: [35, 45, 60, 50, 75, 88, 100],
-    activeSubscribers: 0,
-    activeSubscribersGrowth: 0,
-    activeSubscribersSparkline: [30, 48, 55, 65, 75, 85, 100],
-    totalRevenue: 0,
-    totalRevenueGrowth: 0,
-    totalRevenueSparkline: [20, 20, 20, 20, 40, 100, 20],
-    aiRequests: 0,
-    aiRequestsGrowth: 0,
-    aiRequestsSparkline: [30, 42, 58, 62, 78, 88, 100],
+  // Dynamic KPI extraction with safe per-field fallbacks (prevents undefined.toLocaleString crashes)
+  const rawKpi = dashboardData?.kpi || {};
+  const kpi = {
+    totalUsers: Number(rawKpi.totalUsers) || 0,
+    totalUsersGrowth: Number(rawKpi.totalUsersGrowth) || 0,
+    totalUsersSparkline: Array.isArray(rawKpi.totalUsersSparkline) ? rawKpi.totalUsersSparkline : [35, 45, 60, 50, 75, 88, 100],
+    activeSubscribers: Number(rawKpi.activeSubscribers) || 0,
+    activeSubscribersGrowth: Number(rawKpi.activeSubscribersGrowth) || 0,
+    activeSubscribersSparkline: Array.isArray(rawKpi.activeSubscribersSparkline) ? rawKpi.activeSubscribersSparkline : [30, 48, 55, 65, 75, 85, 100],
+    totalRevenue: Number(rawKpi.totalRevenue) || 0,
+    totalRevenueGrowth: Number(rawKpi.totalRevenueGrowth) || 0,
+    totalRevenueSparkline: Array.isArray(rawKpi.totalRevenueSparkline) ? rawKpi.totalRevenueSparkline : [20, 20, 20, 20, 40, 100, 20],
+    aiRequests: Number(rawKpi.aiRequests) || 0,
+    aiRequestsGrowth: Number(rawKpi.aiRequestsGrowth) || 0,
+    aiRequestsSparkline: Array.isArray(rawKpi.aiRequestsSparkline) ? rawKpi.aiRequestsSparkline : [30, 42, 58, 62, 78, 88, 100],
   };
 
   // Dynamic Multi-Currency Breakdown
@@ -499,26 +489,30 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
   ];
 
   const circumference = 2 * Math.PI * 40;
-  let accumulatedDash = 0;
-  const donutSegments = planList.map((plan: any) => {
-    const rawVal = plan.rawPercentage ?? parseFloat(plan.percentage) ?? 0;
-    const dashLength = (rawVal / 100) * circumference;
-    const dashOffset = -accumulatedDash;
-    accumulatedDash += dashLength;
-    return {
-      ...plan,
-      strokeDasharray: `${dashLength.toFixed(1)} ${circumference.toFixed(1)}`,
-      strokeDashoffset: dashOffset.toFixed(1),
-    };
-  });
+  const donutSegments = (planList as any[]).reduce(
+    (acc: { segments: any[]; accumulated: number }, plan: any) => {
+      const rawVal = plan.rawPercentage ?? parseFloat(plan.percentage) ?? 0;
+      const dashLength = (rawVal / 100) * circumference;
+      const dashOffset = -acc.accumulated;
+      acc.segments.push({
+        ...plan,
+        strokeDasharray: `${dashLength.toFixed(1)} ${circumference.toFixed(1)}`,
+        strokeDashoffset: dashOffset.toFixed(1),
+      });
+      acc.accumulated += dashLength;
+      return acc;
+    },
+    { segments: [], accumulated: 0 }
+  ).segments;
 
   const recentUsers: any[] = dashboardData?.recentUsers || [];
   const recentTransactions: any[] = dashboardData?.recentTransactions || [];
 
   // Helper for growth badge
   const renderGrowthBadge = (growth: number) => {
-    const isPositive = growth > 0;
-    const isZero = growth === 0;
+    const safeGrowth = Number.isFinite(Number(growth)) ? Number(growth) : 0;
+    const isPositive = safeGrowth > 0;
+    const isZero = safeGrowth === 0;
 
     return (
       <div
@@ -533,7 +527,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
         }}
       >
         <span>
-          {isZero ? '—' : isPositive ? `↑ ${growth}%` : `↓ ${Math.abs(growth)}%`}
+          {isZero ? '—' : isPositive ? `↑ ${safeGrowth}%` : `↓ ${Math.abs(safeGrowth)}%`}
         </span>
         <span style={{ color: '#94A3B8', fontWeight: 400 }}>from last month</span>
       </div>
@@ -740,7 +734,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
                 {revCurrency === 'ALL' ? (
                   <span>
                     {(() => {
-                      const activeCurrs = Object.entries(currencyData.map).filter(([_, val]) => val.total > 0);
+                      const activeCurrs = Object.entries(currencyData.map).filter(([, val]) => val.total > 0);
                       if (activeCurrs.length === 0) return 'No paid transactions yet';
                       return activeCurrs.map(([code, val]) => `${val.symbol} ${val.total.toLocaleString()} ${code}`).join(' + ');
                     })()}
@@ -860,7 +854,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
 
               <div style={{ fontSize: 11, color: '#64748B', marginTop: 3 }}>
                 {(() => {
-                  const activeCurrs = Object.entries(currencyData.map).filter(([_, val]) => val.total > 0);
+                  const activeCurrs = Object.entries(currencyData.map).filter(([, val]) => val.total > 0);
                   if (activeCurrs.length === 0) return <>Total: <strong style={{ color: '#0F172A' }}>$0.00 USD</strong></>;
                   return (
                     <>
@@ -1092,7 +1086,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
                 }}
               >
                 <div style={{ fontSize: 20, fontWeight: 700, color: '#0F172A', lineHeight: 1.1 }}>
-                  {(dashboardData?.usersByPlan?.totalUsers ?? kpi.totalUsers).toLocaleString()}
+                  {(Number(dashboardData?.usersByPlan?.totalUsers ?? kpi.totalUsers) || 0).toLocaleString()}
                 </div>
                 <div style={{ fontSize: 11, color: '#64748B', fontWeight: 500 }}>
                   Total Users
@@ -1151,8 +1145,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
             </h2>
             <button
               onClick={() => {
-                if (onNavigateTab) onNavigateTab('users');
-                router.push('/mc-portal/users/system-users');
+                if (onNavigateTab) {
+                  onNavigateTab('users');
+                } else {
+                  router.push('/mc-portal/users/system-users');
+                }
               }}
               style={{
                 background: 'none',
@@ -1378,8 +1375,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
             </h2>
             <button
               onClick={() => {
-                if (onNavigateTab) onNavigateTab('subscription');
-                router.push('/mc-portal/subscription/history');
+                if (onNavigateTab) {
+                  onNavigateTab('subscription');
+                } else {
+                  router.push('/mc-portal/subscription/history');
+                }
               }}
               style={{
                 background: 'none',

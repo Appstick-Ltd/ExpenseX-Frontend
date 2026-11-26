@@ -11,19 +11,21 @@ const TOKEN_KEY = 'expensex_superadmin_token';
 const USER_KEY = 'expensex_superadmin_user';
 
 export function getAdminToken(): string | null {
+  if (typeof window === 'undefined') return null;
   try {
-    return localStorage.getItem(TOKEN_KEY);
+    return window.localStorage.getItem(TOKEN_KEY);
   } catch {
     return null;
   }
 }
 
 export function setAdminToken(token: string, user?: any): void {
+  if (typeof window === 'undefined') return;
   try {
     const cleanToken = token.trim().replace(/^Bearer\s+/i, '').replace(/^"+|"+$/g, '');
-    localStorage.setItem(TOKEN_KEY, cleanToken);
+    window.localStorage.setItem(TOKEN_KEY, cleanToken);
     if (user) {
-      localStorage.setItem(USER_KEY, JSON.stringify(user));
+      window.localStorage.setItem(USER_KEY, JSON.stringify(user));
     }
   } catch (e) {
     console.error('Failed to persist admin token', e);
@@ -38,8 +40,9 @@ export function getAuthorizationHeader(): string | null {
 }
 
 export function getStoredAdminUser(): any | null {
+  if (typeof window === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(USER_KEY);
+    const raw = window.localStorage.getItem(USER_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -47,9 +50,10 @@ export function getStoredAdminUser(): any | null {
 }
 
 export function clearAdminSession(): void {
+  if (typeof window === 'undefined') return;
   try {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
+    window.localStorage.removeItem(TOKEN_KEY);
+    window.localStorage.removeItem(USER_KEY);
   } catch (e) {
     console.error('Failed to clear admin session', e);
   }

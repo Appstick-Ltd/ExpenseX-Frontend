@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 
 /**
  * useFetch Hook
@@ -77,7 +77,7 @@ export const useOutsideClick = (
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (ref.current && !ref.current.contains(event.target as Node)) {
-        callback && callback();
+        callback?.();
       }
     }
 

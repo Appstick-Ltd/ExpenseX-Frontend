@@ -6,7 +6,6 @@ import { Logo } from '../common/Logo';
 import { NAV_ITEMS } from '../../helpers/constants';
 import { Menu, X, Volume2, VolumeX, ArrowRight } from 'lucide-react';
 import { isSoundEnabled, setSoundMuted, playMicroClick } from '../../helpers/audio';
-import { openEarlyAccessModal } from '../../helpers/modalEvents';
 
 export const Navbar: React.FC = () => {
   const pathname = usePathname();
@@ -16,7 +15,6 @@ export const Navbar: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [soundActive, setSoundActive] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('#home');
-  const [currentHash, setCurrentHash] = useState<string>('');
   const [prevSection, setPrevSection] = useState<string>('#home');
   const [hoveredSection, setHoveredSection] = useState<string | null>(null);
 

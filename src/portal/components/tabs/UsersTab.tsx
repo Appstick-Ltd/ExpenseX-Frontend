@@ -9,7 +9,6 @@ import {
 } from '../../services/portalApi';
 import {
   Search,
-  Trash2,
   Edit,
   Plus,
   RefreshCw,
@@ -109,15 +108,6 @@ export const UsersTab: React.FC = () => {
     } finally {
       setIsAdding(false);
     }
-  };
-
-  const handleOpenEdit = (u: UserItem) => {
-    setEditingUser(u);
-    setEditName(u.name || '');
-    setEditEmail(u.email || '');
-    setEditPhone(u.phoneNumber || '');
-    setEditRole(u.role || 'user');
-    setEditError(null);
   };
 
   const handleUpdateUser = async (e: React.FormEvent) => {

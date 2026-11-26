@@ -15,8 +15,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  Sparkles,
-  Activity,
   Menu,
   X,
   ExternalLink,

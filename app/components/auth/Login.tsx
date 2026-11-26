@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePortalAuth } from '../../context/PortalAuthContext';
 import { Logo } from '../common/Logo';
-import { ShieldCheck, Lock, Mail, Eye, EyeOff, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
+import { Lock, Mail, Eye, EyeOff, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
 import { showErrorToast } from '../../helpers/notification';
 
 export interface LoginProps {

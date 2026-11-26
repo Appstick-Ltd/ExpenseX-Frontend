@@ -211,7 +211,7 @@ export default function NotFound() {
             </Link>
 
             <Link
-              href="/dashboard"
+              href="/mc-portal"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',

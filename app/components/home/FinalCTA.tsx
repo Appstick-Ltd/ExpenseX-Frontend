@@ -1,18 +1,11 @@
 import React from 'react';
 import { Logo } from '../common/Logo';
 const logoSrc = '/logo.png';
-const appleLogoSrc = '/apple-logo.png';
 const googlePlaySrc = '/Google_Play_2022_icon.svg';
 
 import { playMicroClick } from '../../helpers/audio';
-import { openEarlyAccessModal, type PlatformType } from '../../helpers/modalEvents';
 
 export const FinalCTA: React.FC = () => {
-  const handleOpenEarlyAccess = (platform: PlatformType) => {
-    playMicroClick();
-    openEarlyAccessModal(platform);
-  };
-
   return (
     <section
       id="download"

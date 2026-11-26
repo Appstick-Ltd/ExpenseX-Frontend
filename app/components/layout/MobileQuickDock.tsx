@@ -3,7 +3,6 @@ import React, { useEffect, useState } from 'react';
 import { Compass, Sparkles, ArrowUp, Zap } from 'lucide-react';
 import { playMicroClick } from '../../helpers/audio';
 import { triggerHaptic } from '../../helpers/haptics';
-import { openEarlyAccessModal } from '../../helpers/modalEvents';
 
 export const MobileQuickDock: React.FC = () => {
   const [isVisible, setIsVisible] = useState(false);
@@ -88,7 +87,7 @@ export const MobileQuickDock: React.FC = () => {
           </a>
 
           <a
-            href="/"
+            href="#download"
             onClick={(e) => {
               handleNavClick(e, '#download');
             }}

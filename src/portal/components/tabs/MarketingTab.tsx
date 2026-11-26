@@ -998,9 +998,20 @@ export const MarketingTab: React.FC = () => {
         {/* TABLE BODY */}
         <div className="mc-table-wrap">
           {loading ? (
-            <div style={{ padding: 16 }}>
-              <ShimmerTableRows rows={5} cols={5} />
-            </div>
+            <table className="mc-table">
+              <tbody>
+                <ShimmerTableRows
+                  rows={5}
+                  columns={[
+                    { width: "220px", hasSubtitle: true },
+                    { width: "110px", isBadge: true },
+                    { width: "90px", isBadge: true },
+                    { width: "120px" },
+                    { width: "70px", align: "right" },
+                  ]}
+                />
+              </tbody>
+            </table>
           ) : campaigns.length === 0 ? (
             <div style={{ padding: 48, textAlign: "center", color: "var(--mc-text-subtle)" }}>
               <BellRing size={36} style={{ margin: "0 auto 12px auto", opacity: 0.4 }} />

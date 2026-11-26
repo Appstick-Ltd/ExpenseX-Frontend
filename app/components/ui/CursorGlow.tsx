@@ -1,9 +1,10 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export const CursorGlow: React.FC = () => {
   const [position, setPosition] = useState({ x: -100, y: -100 });
   const [isVisible, setIsVisible] = useState(false);
+  const visibleRef = useRef(false);
 
   useEffect(() => {
     // Disable on touch devices (phones and tablets) to save mobile GPU/CPU
@@ -17,7 +18,10 @@ export const CursorGlow: React.FC = () => {
       if (!ticking) {
         window.requestAnimationFrame(() => {
           setPosition({ x: e.clientX, y: e.clientY });
-          if (!isVisible) setIsVisible(true);
+          if (!visibleRef.current) {
+            visibleRef.current = true;
+            setIsVisible(true);
+          }
           ticking = false;
         });
         ticking = true;
@@ -25,6 +29,7 @@ export const CursorGlow: React.FC = () => {
     };
 
     const handleMouseLeave = () => {
+      visibleRef.current = false;
       setIsVisible(false);
     };
 
@@ -35,7 +40,7 @@ export const CursorGlow: React.FC = () => {
       window.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseleave', handleMouseLeave);
     };
-  }, [isVisible]);
+  }, []);
 
   if (!isVisible) return null;
 

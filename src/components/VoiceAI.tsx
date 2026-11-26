@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Mic, Sparkles, CheckCircle2, Shield, Cpu, Utensils, Car, ShoppingBag, Briefcase } from 'lucide-react';
+import { Mic, Sparkles, Shield, Cpu, Utensils, Car, ShoppingBag, Briefcase } from 'lucide-react';
 import { Card3DTilt } from './Card3DTilt';
 import { playMicroClick } from '../utils/audio';
 
@@ -79,15 +79,10 @@ const VOICE_SCENARIOS: VoiceScenario[] = [
 
 export const VoiceAI: React.FC = () => {
   const [activeScenario, setActiveScenario] = useState<VoiceScenario>(VOICE_SCENARIOS[0]);
-  const [isListening, setIsListening] = useState(false);
 
   const handleSelectScenario = (scenario: VoiceScenario) => {
     playMicroClick();
     setActiveScenario(scenario);
-    setIsListening(true);
-    setTimeout(() => {
-      setIsListening(false);
-    }, 1200);
   };
 
   const IconComponent = activeScenario.icon;
