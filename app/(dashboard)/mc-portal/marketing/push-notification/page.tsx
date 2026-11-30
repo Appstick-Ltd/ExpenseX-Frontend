@@ -250,6 +250,49 @@ export default function PushNotificationPage() {
     };
   }, [userQuery, targetType, selectedUser]);
 
+  // Compress large banner images (> 500KB) so Android/iOS FCM always renders them reliably (< 1MB limit)
+  const compressBannerImageIfNeeded = async (file: File): Promise<File> => {
+    if (file.size <= 500 * 1024 || file.type === "image/gif") return file;
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Failed to read image"));
+        reader.readAsDataURL(file);
+      });
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Failed to decode image"));
+        el.src = dataUrl;
+      });
+      const maxWidth = 1200;
+      const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+      const targetWidth = Math.max(1, Math.round(img.width * scale));
+      const targetHeight = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return file;
+      ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+      let blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.85)
+      );
+      if (blob && blob.size > 900 * 1024) {
+        blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", 0.7)
+        );
+      }
+      if (!blob || blob.size >= file.size) return file;
+      const baseName = file.name.replace(/\.[^.]+$/, "") || "banner";
+      return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+    } catch {
+      return file;
+    }
+  };
+
   // Handle Banner Image Upload
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -263,7 +306,8 @@ export default function PushNotificationPage() {
 
     setIsUploadingImage(true);
     try {
-      const res = await postSingleImage({ image: file });
+      const uploadFile = await compressBannerImageIfNeeded(file);
+      const res = await postSingleImage({ image: uploadFile });
       assertApiSuccess(res, "Failed to upload banner image.");
       const uploadedUrl =
         res?.image || res?.data?.image || res?.url || res?.data?.url || res?.data?.fileUrl || "";
