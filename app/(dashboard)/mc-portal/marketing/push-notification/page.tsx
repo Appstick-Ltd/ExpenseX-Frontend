@@ -18,6 +18,7 @@ import {
   User,
   Search,
   Trash2,
+  Copy,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
@@ -361,6 +362,50 @@ export default function PushNotificationPage() {
     } finally {
       setIsSending(false);
     }
+  };
+
+  // Handle Duplicate Campaign into Composer
+  const handleDuplicateCampaign = (c: any) => {
+    setTitle(c.title || "");
+    setMessage(c.message || "");
+    setImage(c.image || "");
+    setBannerPreviewError(false);
+    setFieldErrors({});
+
+    const nextTarget: "all" | "single" | "country" =
+      c.targetType === "single" || c.targetType === "country" ? c.targetType : "all";
+    setTargetType(nextTarget);
+
+    if (nextTarget === "country") {
+      setCountry(c.country || "");
+      setSelectedUser(null);
+      setUserQuery("");
+    } else if (nextTarget === "single") {
+      setCountry("");
+      if (c.targetUser?._id || c.user) {
+        setSelectedUser({
+          _id: c.targetUser?._id || c.user,
+          name: c.targetUser?.name || "User",
+          email: c.targetUser?.email,
+          phone: c.targetUser?.phone,
+          country: c.targetUser?.country,
+        });
+      } else {
+        setSelectedUser(null);
+      }
+      setUserQuery("");
+    } else {
+      setCountry("");
+      setSelectedUser(null);
+      setUserQuery("");
+    }
+
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    setTimeout(() => {
+      titleInputRef.current?.focus();
+    }, 250);
   };
 
   // Handle Delete All Campaigns
@@ -1319,6 +1364,21 @@ export default function PushNotificationPage() {
                           <td style={{ textAlign: "right" }}>
                             <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
                               <button
+                                type="button"
+                                onClick={() => handleDuplicateCampaign(c)}
+                                title="Duplicate & edit"
+                                style={{
+                                  background: "none",
+                                  border: "1px solid var(--mc-border)",
+                                  borderRadius: 6,
+                                  padding: "4px 6px",
+                                  cursor: "pointer",
+                                  color: "var(--mc-brand-purple)",
+                                }}
+                              >
+                                <Copy size={13} />
+                              </button>
+                              <button
                                 onClick={() => handleDeleteCampaign(c)}
                                 title="Delete log"
                                 style={{
@@ -1385,21 +1445,37 @@ export default function PushNotificationPage() {
                               </span>
                             </div>
                           </div>
-                          <button
-                            onClick={() => handleDeleteCampaign(c)}
-                            title="Delete log"
-                            style={{
-                              background: "none",
-                              border: "1px solid var(--mc-border)",
-                              borderRadius: 6,
-                              padding: "6px",
-                              cursor: "pointer",
-                              color: "var(--mc-danger)",
-                              flexShrink: 0,
-                            }}
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              onClick={() => handleDuplicateCampaign(c)}
+                              title="Duplicate & edit"
+                              style={{
+                                background: "none",
+                                border: "1px solid var(--mc-border)",
+                                borderRadius: 6,
+                                padding: "6px",
+                                cursor: "pointer",
+                                color: "var(--mc-brand-purple)",
+                              }}
+                            >
+                              <Copy size={14} />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteCampaign(c)}
+                              title="Delete log"
+                              style={{
+                                background: "none",
+                                border: "1px solid var(--mc-border)",
+                                borderRadius: 6,
+                                padding: "6px",
+                                cursor: "pointer",
+                                color: "var(--mc-danger)",
+                              }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </div>
 
                         <div className="mc-mobile-card-body">
