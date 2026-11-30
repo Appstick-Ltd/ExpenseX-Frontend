@@ -4,6 +4,7 @@ import {
   sendPushNotification,
   getPushNotificationHistory,
   deletePushNotificationRecord,
+  deleteAllPushNotificationRecords,
   getUsers,
   fetchSettings,
   getPushNotificationCountries,
@@ -359,6 +360,29 @@ export default function PushNotificationPage() {
       showErrorToast(err?.message || "Failed to dispatch push notification.");
     } finally {
       setIsSending(false);
+    }
+  };
+
+  // Handle Delete All Campaigns
+  const handleDeleteAllCampaigns = async () => {
+    if (total === 0 && campaigns.length === 0) return;
+
+    const confirmed = await showConfirmDialog({
+      title: "Delete All Logs?",
+      text: "Are you sure you want to permanently delete all push notification logs?",
+      confirmButtonText: "Yes, delete all",
+    });
+
+    if (!confirmed) return;
+
+    try {
+      const res = await deleteAllPushNotificationRecords();
+      assertApiSuccess(res, "Failed to delete all records.");
+      showSuccessAlert("All push notification logs deleted successfully.");
+      setPage(1);
+      fetchHistory();
+    } catch (err: any) {
+      showErrorToast(err?.message || "Failed to delete all records.");
     }
   };
 
@@ -1160,6 +1184,30 @@ export default function PushNotificationPage() {
               <option value="country">Country</option>
               <option value="single">Single User</option>
             </select>
+
+            <button
+              type="button"
+              onClick={handleDeleteAllCampaigns}
+              disabled={loading || (total === 0 && campaigns.length === 0)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                height: 32,
+                padding: "0 12px",
+                borderRadius: 8,
+                border: "1px solid rgba(239, 68, 68, 0.25)",
+                background: "rgba(239, 68, 68, 0.08)",
+                color: "var(--mc-danger)",
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: loading || (total === 0 && campaigns.length === 0) ? "not-allowed" : "pointer",
+                opacity: loading || (total === 0 && campaigns.length === 0) ? 0.5 : 1,
+              }}
+            >
+              <Trash2 size={13} />
+              <span>Delete All</span>
+            </button>
           </search>
         </div>
 
