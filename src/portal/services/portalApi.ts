@@ -760,6 +760,7 @@ export interface PushNotificationPayload {
   image?: string;
   targetType: "all" | "single" | "country";
   userId?: string;
+  email?: string;
   country?: string;
   data?: Record<string, any>;
 }

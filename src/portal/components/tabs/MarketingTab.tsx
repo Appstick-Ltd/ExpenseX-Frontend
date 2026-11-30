@@ -161,6 +161,7 @@ export const MarketingTab: React.FC = () => {
 
     if (file.size > 5 * 1024 * 1024) {
       setFeedback({ type: "error", text: "Image size must be less than 5MB." });
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
@@ -168,14 +169,15 @@ export const MarketingTab: React.FC = () => {
     try {
       const res = await uploadSingleImage(file);
       const uploadedUrl = res?.image || res?.data?.image || res?.url || res?.data?.url || res?.data?.fileUrl || "";
-      if (uploadedUrl) {
-        setImage(uploadedUrl);
-      } else {
-        setImage(URL.createObjectURL(file));
+      if (!uploadedUrl || uploadedUrl.startsWith("blob:")) {
+        throw new Error("Server did not return a hosted image URL.");
       }
+      setImage(uploadedUrl);
     } catch (err: any) {
-      console.warn("Upload fallback to local preview:", err);
-      setImage(URL.createObjectURL(file));
+      setFeedback({
+        type: "error",
+        text: err?.message || "Failed to upload banner image. Please try again.",
+      });
     } finally {
       setIsUploadingImage(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -200,8 +202,11 @@ export const MarketingTab: React.FC = () => {
       setFeedback({ type: "error", text: "Please provide a message body." });
       return;
     }
-    if (targetType === "single" && !selectedUser?._id) {
-      setFeedback({ type: "error", text: "Please select a specific user." });
+    const trimmedUserQuery = userQuery.trim();
+    const isDirectEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedUserQuery);
+
+    if (targetType === "single" && !selectedUser?._id && !isDirectEmail) {
+      setFeedback({ type: "error", text: "Please select a specific user or enter a valid email." });
       return;
     }
     if (targetType === "country" && !country.trim()) {
@@ -218,7 +223,11 @@ export const MarketingTab: React.FC = () => {
         image: image.trim() || undefined,
       };
 
-      if (targetType === "single" && selectedUser?._id) payload.userId = selectedUser._id;
+      if (targetType === "single") {
+        if (selectedUser?._id) payload.userId = selectedUser._id;
+        if (selectedUser?.email) payload.email = selectedUser.email;
+        else if (isDirectEmail) payload.email = trimmedUserQuery.toLowerCase();
+      }
       if (targetType === "country" && country.trim()) payload.country = country.trim();
 
       await sendPushNotification(payload);
@@ -616,9 +625,10 @@ export const MarketingTab: React.FC = () => {
               </div>
               <input
                 type="text"
+                name="title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                maxLength={70}
+                maxLength={65}
                 placeholder="e.g. Exclusive Weekend Savings 🚀"
                 className="mc-input"
                 style={{ width: "100%", fontSize: 13 }}
@@ -632,18 +642,19 @@ export const MarketingTab: React.FC = () => {
                 <label style={{ fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)" }}>
                   Message Content <span style={{ color: "var(--mc-danger)" }}>*</span>
                 </label>
-                <span style={{ fontSize: 11, color: message.length > 200 ? "var(--mc-danger)" : "var(--mc-text-subtle)" }}>
+                <span style={{ fontSize: 11, color: message.length > 210 ? "var(--mc-danger)" : "var(--mc-text-subtle)" }}>
                   {message.length}/240
                 </span>
               </div>
               <textarea
+                name="message"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                maxLength={250}
+                maxLength={240}
                 rows={3}
                 placeholder="Write your push notification message body..."
-                className="mc-input"
-                style={{ width: "100%", fontSize: 13, resize: "vertical" }}
+                className="mc-input mc-textarea-auto"
+                style={{ width: "100%", fontSize: 13 }}
                 required
               />
             </div>
@@ -778,7 +789,7 @@ export const MarketingTab: React.FC = () => {
             {/* SUBMIT BUTTON */}
             <button
               type="submit"
-              disabled={isSending || !title.trim() || !message.trim()}
+              disabled={isSending || isUploadingImage}
               className="mc-btn mc-btn-primary"
               style={{
                 marginTop: 6,
@@ -799,7 +810,7 @@ export const MarketingTab: React.FC = () => {
         </div>
 
         {/* RIGHT COLUMN: SMARTPHONE PUSH NOTIFICATION PREVIEW */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="mc-composer-preview">
           <div
             className="mc-card"
             style={{
@@ -968,12 +979,16 @@ export const MarketingTab: React.FC = () => {
           </div>
 
           {/* Filters */}
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <search style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <div style={{ position: "relative" }}>
               <input
-                type="text"
+                type="search"
+                aria-label="Search push notification logs"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search logs..."
                 className="mc-input"
                 style={{ fontSize: 12, paddingLeft: 28, height: 32 }}
@@ -982,9 +997,13 @@ export const MarketingTab: React.FC = () => {
             </div>
 
             <select
+              aria-label="Filter logs by audience"
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="mc-input"
+              onChange={(e) => {
+                setTypeFilter(e.target.value);
+                setPage(1);
+              }}
+              className="mc-input mc-select-auto"
               style={{ fontSize: 12, height: 32 }}
             >
               <option value="">All Audiences</option>
@@ -992,7 +1011,7 @@ export const MarketingTab: React.FC = () => {
               <option value="country">Country</option>
               <option value="single">Single User</option>
             </select>
-          </div>
+          </search>
         </div>
 
         {/* TABLE BODY */}

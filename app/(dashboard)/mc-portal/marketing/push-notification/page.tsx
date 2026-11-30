@@ -48,11 +48,54 @@ const WORLD_COUNTRIES = [
   "Uzbekistan", "Vietnam", "Yemen", "Zambia", "Zimbabwe"
 ];
 
+type FormFieldKey = "country" | "user" | "title" | "message";
+
+function assertApiSuccess(res: any, fallbackMessage: string) {
+  if (!res || res.success === false || (typeof res.statusCode === "number" && res.statusCode >= 400)) {
+    const msg =
+      res?.errorMessage ||
+      res?.errorDetails?.issues?.[0]?.message ||
+      res?.message ||
+      fallbackMessage;
+    throw new Error(msg);
+  }
+  return res;
+}
+
+function normalizeCountryList(res: any): Array<{ name: string; userCount?: number; tokenCount?: number }> {
+  const candidates = Array.isArray(res)
+    ? res
+    : Array.isArray(res?.data)
+    ? res.data
+    : Array.isArray(res?.data?.countries)
+    ? res.data.countries
+    : Array.isArray(res?.data?.items)
+    ? res.data.items
+    : [];
+
+  const seen = new Set<string>();
+  const out: Array<{ name: string; userCount?: number; tokenCount?: number }> = [];
+  candidates.forEach((item: any) => {
+    const name = (typeof item === "string" ? item : item?.country || item?.name || "").trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({
+      name,
+      userCount: typeof item?.userCount === "number" ? item.userCount : undefined,
+      tokenCount: typeof item?.tokenCount === "number" ? item.tokenCount : undefined,
+    });
+  });
+  return out;
+}
+
 export default function PushNotificationPage() {
   // Campaign History State
   const [campaigns, setCampaigns] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
@@ -62,24 +105,66 @@ export default function PushNotificationPage() {
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [image, setImage] = useState("");
+  const [bannerPreviewError, setBannerPreviewError] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const messageInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const countrySelectRef = useRef<HTMLSelectElement | null>(null);
+  const userSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const userDropdownRef = useRef<HTMLDivElement | null>(null);
   const [targetType, setTargetType] = useState<"all" | "single" | "country">("all");
   const [country, setCountry] = useState("");
   const [selectedUser, setSelectedUser] = useState<any | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FormFieldKey, string>>>({});
 
   // Auto-loaded Branding & Data
   const [siteLogo, setSiteLogo] = useState("");
-  const [registeredCountries, setRegisteredCountries] = useState<string[]>([]);
+  const [registeredCountries, setRegisteredCountries] = useState<
+    Array<{ name: string; userCount?: number; tokenCount?: number }>
+  >([]);
 
   // User Search State for Single User Target
   const [userQuery, setUserQuery] = useState("");
   const [userSearchResults, setUserSearchResults] = useState<any[]>([]);
+  const [isSearchingUsers, setIsSearchingUsers] = useState(false);
+  const [hasSearchedUsers, setHasSearchedUsers] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
 
   // Preview Mode
   const [previewPlatform, setPreviewPlatform] = useState<"ios" | "android">("ios");
+
+  // Debounce log search & reset to page 1 on filter change
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    setBannerPreviewError(false);
+  }, [image]);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userDropdownRef.current && !userDropdownRef.current.contains(event.target as Node)) {
+        setShowUserDropdown(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowUserDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
 
   // Fetch History
   const fetchHistory = useCallback(async () => {
@@ -88,19 +173,22 @@ export default function PushNotificationPage() {
       const res = await getPushNotificationHistory({
         page,
         limit,
-        search: search.trim() || undefined,
+        search: debouncedSearch || undefined,
         targetType: typeFilter || undefined,
       });
 
+      assertApiSuccess(res, "Failed to load push notification logs.");
       const parsed = extractListFromResponse(res);
       setCampaigns(parsed.items);
       setTotal(parsed.total);
     } catch (err: any) {
       console.error("Failed to fetch push notification history:", err);
+      setCampaigns([]);
+      setTotal(0);
     } finally {
       setLoading(false);
     }
-  }, [page, limit, search, typeFilter]);
+  }, [page, limit, debouncedSearch, typeFilter]);
 
   useEffect(() => {
     fetchHistory();
@@ -117,32 +205,48 @@ export default function PushNotificationPage() {
 
     getPushNotificationCountries()
       .then((res: any) => {
-        const list = res?.data || res || [];
-        if (Array.isArray(list)) setRegisteredCountries(list);
+        if (res?.success === false) return;
+        setRegisteredCountries(normalizeCountryList(res));
       })
       .catch((err: any) => console.error("Failed to load registered countries", err));
   }, []);
 
   // Search users for single target
   useEffect(() => {
-    if (targetType !== "single" || !userQuery.trim()) {
+    if (targetType !== "single" || selectedUser || !userQuery.trim()) {
       setUserSearchResults([]);
+      setIsSearchingUsers(false);
+      setHasSearchedUsers(false);
       return;
     }
 
+    let cancelled = false;
+    setIsSearchingUsers(true);
     const timer = setTimeout(async () => {
       try {
-        const res = await getUsers({ search: userQuery.trim(), limit: 5 });
+        const res = await getUsers({ search: userQuery.trim(), limit: 8 });
+        if (cancelled) return;
+        assertApiSuccess(res, "Failed to search users.");
         const list = extractListFromResponse(res);
         setUserSearchResults(list.items);
+        setHasSearchedUsers(true);
         setShowUserDropdown(true);
       } catch (err) {
-        console.error("Error searching users:", err);
+        if (!cancelled) {
+          console.error("Error searching users:", err);
+          setUserSearchResults([]);
+          setHasSearchedUsers(true);
+        }
+      } finally {
+        if (!cancelled) setIsSearchingUsers(false);
       }
     }, 300);
 
-    return () => clearTimeout(timer);
-  }, [userQuery, targetType]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [userQuery, targetType, selectedUser]);
 
   // Handle Banner Image Upload
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -151,21 +255,22 @@ export default function PushNotificationPage() {
 
     if (file.size > 5 * 1024 * 1024) {
       showErrorToast("Image size must be less than 5MB.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
 
     setIsUploadingImage(true);
     try {
       const res = await postSingleImage({ image: file });
-      const uploadedUrl = res?.image || res?.data?.image || res?.url || res?.data?.url || res?.data?.fileUrl || "";
-      if (uploadedUrl) {
-        setImage(uploadedUrl);
-      } else {
-        setImage(URL.createObjectURL(file));
+      assertApiSuccess(res, "Failed to upload banner image.");
+      const uploadedUrl =
+        res?.image || res?.data?.image || res?.url || res?.data?.url || res?.data?.fileUrl || "";
+      if (!uploadedUrl || uploadedUrl.startsWith("blob:")) {
+        throw new Error("Server did not return a hosted image URL.");
       }
+      setImage(uploadedUrl);
     } catch (err: any) {
-      console.warn("Upload fallback to local preview:", err);
-      setImage(URL.createObjectURL(file));
+      showErrorToast(err?.message || "Failed to upload banner image. Please try again.");
     } finally {
       setIsUploadingImage(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -181,36 +286,56 @@ export default function PushNotificationPage() {
   const handleSendCampaign = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    const trimmedUserQuery = userQuery.trim();
+    const isDirectEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedUserQuery);
+
+    const nextErrors: Partial<Record<FormFieldKey, string>> = {};
+    if (targetType === "country" && !country.trim()) {
+      nextErrors.country = "Please select a target country.";
+    }
+    if (targetType === "single" && !selectedUser?._id && !isDirectEmail) {
+      nextErrors.user = "Please select a target user or enter a valid email.";
+    }
     if (!title.trim()) {
-      showErrorToast("Please provide a notification title.");
-      return;
+      nextErrors.title = "Please provide a notification title.";
     }
     if (!message.trim()) {
-      showErrorToast("Please provide a message body.");
-      return;
+      nextErrors.message = "Please provide a message body.";
     }
-    if (targetType === "single" && !selectedUser?._id) {
-      showErrorToast("Please select a target user.");
-      return;
-    }
-    if (targetType === "country" && !country.trim()) {
-      showErrorToast("Please select a country.");
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      const firstKey = (["country", "user", "title", "message"] as FormFieldKey[]).find(
+        (key) => nextErrors[key]
+      );
+      if (firstKey === "country") countrySelectRef.current?.focus();
+      else if (firstKey === "user") userSearchInputRef.current?.focus();
+      else if (firstKey === "title") titleInputRef.current?.focus();
+      else if (firstKey === "message") messageInputRef.current?.focus();
+      if (firstKey) showErrorToast(nextErrors[firstKey]!);
       return;
     }
 
+    setFieldErrors({});
     setIsSending(true);
     try {
+      const safeImage = image.trim();
       const payload: any = {
         title: title.trim(),
         message: message.trim(),
         targetType,
-        image: image.trim() || undefined,
+        image: safeImage && !safeImage.startsWith("blob:") ? safeImage : undefined,
       };
 
-      if (targetType === "single" && selectedUser?._id) payload.userId = selectedUser._id;
+      if (targetType === "single") {
+        if (selectedUser?._id) payload.userId = selectedUser._id;
+        if (selectedUser?.email) payload.email = selectedUser.email;
+        else if (isDirectEmail) payload.email = trimmedUserQuery.toLowerCase();
+      }
       if (targetType === "country" && country.trim()) payload.country = country.trim();
 
-      await sendPushNotification(payload);
+      const res = await sendPushNotification(payload);
+      assertApiSuccess(res, "Failed to dispatch push notification.");
 
       showSuccessAlert(
         "Push notification queued! Delivery is proceeding immediately in the background.",
@@ -224,11 +349,12 @@ export default function PushNotificationPage() {
       setSelectedUser(null);
       setUserQuery("");
       setCountry("");
+      setPage(1);
 
       // Refresh history list
       setTimeout(() => {
         fetchHistory();
-      }, 1000);
+      }, 600);
     } catch (err: any) {
       showErrorToast(err?.message || "Failed to dispatch push notification.");
     } finally {
@@ -247,13 +373,19 @@ export default function PushNotificationPage() {
     if (!confirmed) return;
 
     try {
-      await deletePushNotificationRecord(c._id);
+      const res = await deletePushNotificationRecord(c._id);
+      assertApiSuccess(res, "Failed to delete record.");
       showSuccessAlert("Record deleted successfully.");
       fetchHistory();
     } catch (err: any) {
       showErrorToast(err?.message || "Failed to delete record.");
     }
   };
+
+  const registeredCountryNames = new Set(registeredCountries.map((c) => c.name.toLowerCase()));
+  const remainingWorldCountries = WORLD_COUNTRIES.filter(
+    (c) => !registeredCountryNames.has(c.toLowerCase())
+  );
 
   const totalPages = Math.ceil(total / limit) || 1;
 
@@ -305,24 +437,26 @@ export default function PushNotificationPage() {
         <div className="mc-card" style={{ padding: 24, borderRadius: 14 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 18, borderBottom: "1px solid var(--mc-border)", paddingBottom: 14 }}>
             <Sparkles size={18} color="var(--mc-brand-purple)" />
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "var(--mc-text-main)" }}>
+            <h3 id="mc-composer-heading" style={{ margin: 0, fontSize: 16, fontWeight: 700, color: "var(--mc-text-main)" }}>
               Create Push Notification
             </h3>
           </div>
 
-          <form onSubmit={handleSendCampaign} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <form aria-labelledby="mc-composer-heading" noValidate onSubmit={handleSendCampaign} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
             {/* TARGET AUDIENCE SELECTOR */}
-            <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)", marginBottom: 8 }}>
-                Target Audience <span style={{ color: "var(--mc-danger)" }}>*</span>
-              </label>
+            <fieldset style={{ border: "none", padding: 0, margin: 0 }}>
+              <legend style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)", marginBottom: 8 }}>
+                Target Audience <span style={{ color: "var(--mc-danger)" }} aria-hidden="true">*</span>
+              </legend>
 
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
                 <button
                   type="button"
+                  aria-pressed={targetType === "all"}
                   onClick={() => {
                     setTargetType("all");
                     setSelectedUser(null);
+                    setFieldErrors((prev) => ({ ...prev, country: undefined, user: undefined }));
                   }}
                   style={{
                     padding: "10px 8px",
@@ -345,9 +479,11 @@ export default function PushNotificationPage() {
 
                 <button
                   type="button"
+                  aria-pressed={targetType === "country"}
                   onClick={() => {
                     setTargetType("country");
                     setSelectedUser(null);
+                    setFieldErrors((prev) => ({ ...prev, user: undefined }));
                   }}
                   style={{
                     padding: "10px 8px",
@@ -370,7 +506,11 @@ export default function PushNotificationPage() {
 
                 <button
                   type="button"
-                  onClick={() => setTargetType("single")}
+                  aria-pressed={targetType === "single"}
+                  onClick={() => {
+                    setTargetType("single");
+                    setFieldErrors((prev) => ({ ...prev, country: undefined }));
+                  }}
                   style={{
                     padding: "10px 8px",
                     borderRadius: 8,
@@ -390,17 +530,24 @@ export default function PushNotificationPage() {
                   <span>Single User</span>
                 </button>
               </div>
-            </div>
+            </fieldset>
 
             {/* CONDITIONAL: COUNTRY SELECTOR */}
             {targetType === "country" && (
               <div style={{ background: "#F8FAFC", padding: 14, borderRadius: 10, border: "1px solid var(--mc-border)" }}>
-                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)", marginBottom: 6 }}>
-                  Select Target Country <span style={{ color: "var(--mc-danger)" }}>*</span>
+                <label htmlFor="push-target-country" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)", marginBottom: 6 }}>
+                  Select Target Country <span style={{ color: "var(--mc-danger)" }} aria-hidden="true">*</span>
                 </label>
                 <select
+                  ref={countrySelectRef}
+                  id="push-target-country"
+                  name="country"
                   value={country}
-                  onChange={(e) => setCountry(e.target.value)}
+                  onChange={(e) => {
+                    setCountry(e.target.value);
+                    if (fieldErrors.country) setFieldErrors((prev) => ({ ...prev, country: undefined }));
+                  }}
+                  aria-invalid={Boolean(fieldErrors.country)}
                   className="mc-input"
                   style={{
                     width: "100%",
@@ -408,39 +555,49 @@ export default function PushNotificationPage() {
                     height: 42,
                     background: "#FFFFFF",
                     cursor: "pointer",
-                    borderColor: country ? "var(--mc-brand-purple)" : "var(--mc-border)",
+                    borderColor: fieldErrors.country
+                      ? "var(--mc-danger)"
+                      : country
+                      ? "var(--mc-brand-purple)"
+                      : "var(--mc-border)",
                   }}
                   required
                 >
                   <option value="">-- Choose Country --</option>
                   {registeredCountries.length > 0 && (
                     <optgroup label="📍 Countries with Active Users">
-                      {registeredCountries.map((c: any) => {
-                        const name = typeof c === "string" ? c : (c?.country || String(c));
-                        return (
-                          <option key={`reg-${name}`} value={name}>
-                            {name}
-                          </option>
-                        );
-                      })}
+                      {registeredCountries.map((c) => (
+                        <option key={`reg-${c.name}`} value={c.name}>
+                          {c.name}
+                          {typeof c.userCount === "number" ? ` (${c.userCount} users)` : ""}
+                        </option>
+                      ))}
                     </optgroup>
                   )}
                   <optgroup label="🌐 All World Countries">
-                    {WORLD_COUNTRIES.map((c) => (
+                    {remainingWorldCountries.map((c) => (
                       <option key={`all-${c}`} value={c}>
                         {c}
                       </option>
                     ))}
                   </optgroup>
                 </select>
+                {fieldErrors.country && (
+                  <p role="alert" style={{ margin: "6px 0 0 0", fontSize: 12, color: "var(--mc-danger)", fontWeight: 500 }}>
+                    {fieldErrors.country}
+                  </p>
+                )}
               </div>
             )}
 
             {/* CONDITIONAL: SINGLE USER SELECTOR */}
             {targetType === "single" && (
-              <div style={{ position: "relative", background: "#F8FAFC", padding: 12, borderRadius: 8, border: "1px solid var(--mc-border)" }}>
-                <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)", marginBottom: 6 }}>
-                  Select Target User
+              <div
+                ref={userDropdownRef}
+                style={{ position: "relative", background: "#F8FAFC", padding: 12, borderRadius: 10, border: "1px solid var(--mc-border)" }}
+              >
+                <label htmlFor="push-target-user" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)", marginBottom: 6 }}>
+                  Select Target User <span style={{ color: "var(--mc-danger)" }} aria-hidden="true">*</span>
                 </label>
 
                 {selectedUser ? (
@@ -451,7 +608,7 @@ export default function PushNotificationPage() {
                       justifyContent: "space-between",
                       padding: "8px 12px",
                       background: "#FFFFFF",
-                      borderRadius: 6,
+                      borderRadius: 8,
                       border: "1px solid var(--mc-brand-purple)",
                     }}
                   >
@@ -465,6 +622,7 @@ export default function PushNotificationPage() {
                     </div>
                     <button
                       type="button"
+                      aria-label="Clear selected user"
                       onClick={() => {
                         setSelectedUser(null);
                         setUserQuery("");
@@ -478,20 +636,40 @@ export default function PushNotificationPage() {
                   <div>
                     <div style={{ position: "relative" }}>
                       <input
-                        type="text"
+                        ref={userSearchInputRef}
+                        id="push-target-user"
+                        name="targetUserSearch"
+                        type="search"
                         value={userQuery}
-                        onChange={(e) => setUserQuery(e.target.value)}
+                        onChange={(e) => {
+                          setUserQuery(e.target.value);
+                          if (fieldErrors.user) setFieldErrors((prev) => ({ ...prev, user: undefined }));
+                        }}
+                        onFocus={() => {
+                          if (userSearchResults.length > 0 || hasSearchedUsers) setShowUserDropdown(true);
+                        }}
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        aria-invalid={Boolean(fieldErrors.user)}
                         placeholder="Search user by name, email or phone..."
                         className="mc-input"
-                        style={{ width: "100%", fontSize: 13, paddingLeft: 32 }}
+                        style={{ width: "100%", fontSize: 13, paddingLeft: 32, paddingRight: isSearchingUsers ? 32 : 14 }}
                       />
                       <Search
                         size={14}
                         style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: "var(--mc-text-subtle)" }}
                       />
+                      {isSearchingUsers && (
+                        <RefreshCw
+                          size={13}
+                          className="spin-animate"
+                          style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", color: "var(--mc-brand-purple)" }}
+                        />
+                      )}
                     </div>
 
-                    {showUserDropdown && userSearchResults.length > 0 && (
+                    {showUserDropdown && (userSearchResults.length > 0 || (hasSearchedUsers && !isSearchingUsers && userQuery.trim())) && (
                       <div
                         style={{
                           position: "absolute",
@@ -503,43 +681,60 @@ export default function PushNotificationPage() {
                           borderRadius: 8,
                           border: "1px solid var(--mc-border)",
                           zIndex: 20,
-                          maxHeight: 180,
+                          maxHeight: 200,
                           overflowY: "auto",
                           marginTop: 4,
                         }}
                       >
-                        {userSearchResults.map((u) => (
-                          <div
-                            key={u._id}
-                            onClick={() => {
-                              setSelectedUser(u);
-                              setShowUserDropdown(false);
-                            }}
-                            style={{
-                              padding: "8px 12px",
-                              borderBottom: "1px solid var(--mc-border-light)",
-                              cursor: "pointer",
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                            }}
-                          >
-                            <div>
-                              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)" }}>
-                                {u.name || "User"}
-                              </div>
-                              <div style={{ fontSize: 11, color: "var(--mc-text-muted)" }}>
-                                {u.email || u.phone || u._id}
-                              </div>
-                            </div>
-                            {u.country && (
-                              <span style={{ fontSize: 10, color: "var(--mc-text-subtle)", padding: "2px 6px", background: "#F1F5F9", borderRadius: 4 }}>
-                                {u.country}
-                              </span>
-                            )}
+                        {userSearchResults.length === 0 ? (
+                          <div style={{ padding: "12px 14px", fontSize: 12, color: "var(--mc-text-muted)", textAlign: "center" }}>
+                            No matching users found for &ldquo;{userQuery.trim()}&rdquo;
                           </div>
-                        ))}
+                        ) : (
+                          userSearchResults.map((u) => (
+                            <button
+                              type="button"
+                              key={u._id}
+                              onClick={() => {
+                                setSelectedUser(u);
+                                setShowUserDropdown(false);
+                                setFieldErrors((prev) => ({ ...prev, user: undefined }));
+                              }}
+                              style={{
+                                width: "100%",
+                                textAlign: "left",
+                                background: "#FFFFFF",
+                                padding: "8px 12px",
+                                border: "none",
+                                borderBottom: "1px solid var(--mc-border-light)",
+                                cursor: "pointer",
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                              }}
+                            >
+                              <div>
+                                <div style={{ fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)" }}>
+                                  {u.name || "User"}
+                                </div>
+                                <div style={{ fontSize: 11, color: "var(--mc-text-muted)" }}>
+                                  {u.email || u.phone || u._id}
+                                </div>
+                              </div>
+                              {u.country && (
+                                <span style={{ fontSize: 10, color: "var(--mc-text-subtle)", padding: "2px 6px", background: "#F1F5F9", borderRadius: 4 }}>
+                                  {u.country}
+                                </span>
+                              )}
+                            </button>
+                          ))
+                        )}
                       </div>
+                    )}
+                    {fieldErrors.user && (
+                      <p role="alert" style={{ margin: "6px 0 0 0", fontSize: 12, color: "var(--mc-danger)", fontWeight: 500 }}>
+                        {fieldErrors.user}
+                      </p>
                     )}
                   </div>
                 )}
@@ -549,55 +744,85 @@ export default function PushNotificationPage() {
             {/* NOTIFICATION TITLE */}
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-                <label style={{ fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)" }}>
-                  Notification Title <span style={{ color: "var(--mc-danger)" }}>*</span>
+                <label htmlFor="push-title" style={{ fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)" }}>
+                  Notification Title <span style={{ color: "var(--mc-danger)" }} aria-hidden="true">*</span>
                 </label>
                 <span style={{ fontSize: 11, color: title.length > 60 ? "var(--mc-danger)" : "var(--mc-text-subtle)" }}>
                   {title.length}/65
                 </span>
               </div>
               <input
+                ref={titleInputRef}
+                id="push-title"
+                name="title"
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                maxLength={70}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (fieldErrors.title && e.target.value.trim()) {
+                    setFieldErrors((prev) => ({ ...prev, title: undefined }));
+                  }
+                }}
+                maxLength={65}
+                enterKeyHint="next"
+                aria-invalid={Boolean(fieldErrors.title)}
                 placeholder="e.g. Special Discount for Pro Members 🚀"
                 className="mc-input"
                 style={{ width: "100%", fontSize: 13 }}
                 required
               />
+              {fieldErrors.title && (
+                <p role="alert" style={{ margin: "6px 0 0 0", fontSize: 12, color: "var(--mc-danger)", fontWeight: 500 }}>
+                  {fieldErrors.title}
+                </p>
+              )}
             </div>
 
             {/* NOTIFICATION MESSAGE */}
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-                <label style={{ fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)" }}>
-                  Notification Body <span style={{ color: "var(--mc-danger)" }}>*</span>
+                <label htmlFor="push-message" style={{ fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)" }}>
+                  Notification Body <span style={{ color: "var(--mc-danger)" }} aria-hidden="true">*</span>
                 </label>
-                <span style={{ fontSize: 11, color: message.length > 200 ? "var(--mc-danger)" : "var(--mc-text-subtle)" }}>
+                <span style={{ fontSize: 11, color: message.length > 210 ? "var(--mc-danger)" : "var(--mc-text-subtle)" }}>
                   {message.length}/240
                 </span>
               </div>
               <textarea
+                ref={messageInputRef}
+                id="push-message"
+                name="message"
                 value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                maxLength={250}
+                onChange={(e) => {
+                  setMessage(e.target.value);
+                  if (fieldErrors.message && e.target.value.trim()) {
+                    setFieldErrors((prev) => ({ ...prev, message: undefined }));
+                  }
+                }}
+                maxLength={240}
                 rows={3}
+                aria-invalid={Boolean(fieldErrors.message)}
                 placeholder="Type your notification message body..."
-                className="mc-input"
-                style={{ width: "100%", fontSize: 13, resize: "vertical" }}
+                className="mc-input mc-textarea-auto"
+                style={{ width: "100%", fontSize: 13 }}
                 required
               />
+              {fieldErrors.message && (
+                <p role="alert" style={{ margin: "6px 0 0 0", fontSize: 12, color: "var(--mc-danger)", fontWeight: 500 }}>
+                  {fieldErrors.message}
+                </p>
+              )}
             </div>
 
             {/* OPTIONAL BANNER IMAGE UPLOAD */}
             <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)", marginBottom: 6 }}>
+              <label htmlFor="push-banner-upload" style={{ display: "block", fontSize: 12, fontWeight: 600, color: "var(--mc-text-main)", marginBottom: 6 }}>
                 Banner Image <span style={{ fontSize: 11, fontWeight: 400, color: "var(--mc-text-subtle)" }}>(Optional)</span>
               </label>
 
               <input
                 ref={fileInputRef}
+                id="push-banner-upload"
                 type="file"
                 accept="image/*"
                 onChange={handleImageUpload}
@@ -720,7 +945,7 @@ export default function PushNotificationPage() {
             {/* DISPATCH BUTTON */}
             <button
               type="submit"
-              disabled={isSending || !title.trim() || !message.trim()}
+              disabled={isSending || isUploadingImage}
               className="mc-btn mc-btn-primary"
               style={{
                 marginTop: 6,
@@ -735,13 +960,13 @@ export default function PushNotificationPage() {
               }}
             >
               <Send size={16} />
-              <span>{isSending ? "Sending..." : "Send"}</span>
+              <span>{isSending ? "Sending..." : "Send Push Notification"}</span>
             </button>
           </form>
         </div>
 
         {/* SMARTPHONE PUSH NOTIFICATION PREVIEW */}
-        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <div className="mc-composer-preview">
           <div
             className="mc-card"
             style={{
@@ -875,15 +1100,13 @@ export default function PushNotificationPage() {
                 </div>
 
                 {/* Optional Banner Image Preview */}
-                {image.trim() && (
+                {image.trim() && !bannerPreviewError && (
                   <div style={{ marginTop: 8, borderRadius: 8, overflow: "hidden", maxHeight: 120, background: "#F1F5F9" }}>
                     <img
                       src={image.trim()}
                       alt="Banner Preview"
                       style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-                      onError={(e) => {
-                        (e.target as HTMLElement).style.display = "none";
-                      }}
+                      onError={() => setBannerPreviewError(true)}
                     />
                   </div>
                 )}
@@ -905,12 +1128,16 @@ export default function PushNotificationPage() {
             </p>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <search style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <div style={{ position: "relative" }}>
               <input
-                type="text"
+                type="search"
+                aria-label="Search push notification logs"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Search logs..."
                 className="mc-input"
                 style={{ fontSize: 12, paddingLeft: 28, height: 32 }}
@@ -919,9 +1146,13 @@ export default function PushNotificationPage() {
             </div>
 
             <select
+              aria-label="Filter logs by audience"
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="mc-input"
+              onChange={(e) => {
+                setTypeFilter(e.target.value);
+                setPage(1);
+              }}
+              className="mc-input mc-select-auto"
               style={{ fontSize: 12, height: 32 }}
             >
               <option value="">All Audiences</option>
@@ -929,7 +1160,7 @@ export default function PushNotificationPage() {
               <option value="country">Country</option>
               <option value="single">Single User</option>
             </select>
-          </div>
+          </search>
         </div>
 
         <div className="mc-table-wrap">
