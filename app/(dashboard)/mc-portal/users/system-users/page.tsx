@@ -77,6 +77,9 @@ export interface UserItem {
   activeSubscription?: UserSubscription | null;
   isPro?: boolean;
   isCoinRedeemed?: boolean;
+  coin?: number;
+  totalEarnedCoin?: number;
+  totalSpentCoin?: number;
   [key: string]: any;
 }
 
@@ -1318,6 +1321,32 @@ export default function SystemUsersPage() {
                                   PRO
                                 </span>
                               )}
+                              {u.coin !== undefined && (
+                                <span
+                                  title={`Available Coins: ${Number(u.coin).toLocaleString()}${
+                                    u.totalEarnedCoin !== undefined
+                                      ? ` (Earned: ${u.totalEarnedCoin}, Spent: ${u.totalSpentCoin ?? 0})`
+                                      : ''
+                                  }`}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    fontSize: 10.5,
+                                    fontWeight: 600,
+                                    color: Number(u.coin) > 0 ? '#92400E' : '#94A3B8',
+                                    background: Number(u.coin) > 0 ? '#FFFBEB' : '#F8FAFC',
+                                    border: Number(u.coin) > 0 ? '1px solid #FDE68A' : '1px solid #E2E8F0',
+                                    padding: '1px 6px',
+                                    borderRadius: 9999,
+                                    fontVariantNumeric: 'tabular-nums',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <Coins size={10} color={Number(u.coin) > 0 ? '#D97706' : '#94A3B8'} />
+                                  {Number(u.coin).toLocaleString()}
+                                </span>
+                              )}
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--mc-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
                               {u.email}
@@ -1475,10 +1504,26 @@ export default function SystemUsersPage() {
                           <Sparkles size={13} />
                           {creditVal.toFixed(2)}
                         </div>
-                        {u.subscriptionSpent !== undefined && u.subscriptionSpent > 0 && (
-                          <div style={{ fontSize: 10.5, color: 'var(--mc-text-muted)', marginTop: 2, fontWeight: 500 }}>
-                            Used: {u.subscriptionSpent}
+                        {isPro || (u.subscriptionTotal !== undefined && u.subscriptionTotal > 0) ? (
+                          <div
+                            style={{
+                              fontSize: 10.5,
+                              color: 'var(--mc-text-muted)',
+                              marginTop: 3,
+                              fontWeight: 500,
+                              fontVariantNumeric: 'tabular-nums',
+                            }}
+                          >
+                            Used: {Number(u.subscriptionSpent ?? 0)}
+                            {u.subscriptionTotal ? ` / ${u.subscriptionTotal}` : ''}
                           </div>
+                        ) : (
+                          u.subscriptionSpent !== undefined &&
+                          u.subscriptionSpent > 0 && (
+                            <div style={{ fontSize: 10.5, color: 'var(--mc-text-muted)', marginTop: 2, fontWeight: 500 }}>
+                              Used: {u.subscriptionSpent}
+                            </div>
+                          )
                         )}
                       </td>
 
@@ -1644,6 +1689,26 @@ export default function SystemUsersPage() {
                                 PRO
                               </span>
                             )}
+                            {u.coin !== undefined && (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
+                                  fontSize: 9.5,
+                                  fontWeight: 600,
+                                  color: Number(u.coin) > 0 ? '#92400E' : '#94A3B8',
+                                  background: Number(u.coin) > 0 ? '#FFFBEB' : '#F8FAFC',
+                                  border: Number(u.coin) > 0 ? '1px solid #FDE68A' : '1px solid #E2E8F0',
+                                  padding: '1px 5px',
+                                  borderRadius: 9999,
+                                  fontVariantNumeric: 'tabular-nums',
+                                }}
+                              >
+                                <Coins size={9.5} color={Number(u.coin) > 0 ? '#D97706' : '#94A3B8'} />
+                                {Number(u.coin).toLocaleString()}
+                              </span>
+                            )}
                             {isCoinRedeemed && (
                               <span
                                 style={{
@@ -1730,6 +1795,12 @@ export default function SystemUsersPage() {
                         <span className="mc-mobile-card-label">AI Credit:</span>
                         <span className="mc-mobile-card-value" style={{ fontWeight: 700, color: '#6366F1' }}>
                           ✨ {creditVal}
+                          {(isPro || (u.subscriptionTotal !== undefined && u.subscriptionTotal > 0)) && (
+                            <span style={{ fontSize: 10.5, color: '#64748B', fontWeight: 500, marginLeft: 6 }}>
+                              (Used: {Number(u.subscriptionSpent ?? 0)}
+                              {u.subscriptionTotal ? ` / ${u.subscriptionTotal}` : ''})
+                            </span>
+                          )}
                         </span>
                       </div>
 
@@ -2102,9 +2173,12 @@ export default function SystemUsersPage() {
                   <div style={{ fontSize: 20, fontWeight: 700, color: '#5B21B6' }}>
                     {Number(selectedUser.ai_credit ?? selectedUser.aiCredit ?? 0).toFixed(2)}
                   </div>
-                  {selectedUser.subscriptionSpent !== undefined && selectedUser.subscriptionSpent > 0 && (
+                  {(selectedUser.isPro ||
+                    (selectedUser.subscriptionTotal !== undefined && selectedUser.subscriptionTotal > 0) ||
+                    (selectedUser.subscriptionSpent !== undefined && selectedUser.subscriptionSpent > 0)) && (
                     <div style={{ fontSize: 11, color: '#7C3AED', marginTop: 2 }}>
-                      Spent: {selectedUser.subscriptionSpent} {selectedUser.subscriptionTotal ? `/ ${selectedUser.subscriptionTotal}` : ''}
+                      Spent: {Number(selectedUser.subscriptionSpent ?? 0)}{' '}
+                      {selectedUser.subscriptionTotal ? `/ ${selectedUser.subscriptionTotal}` : ''}
                     </div>
                   )}
                   {selectedUser.ai_assigned_credit !== undefined && (
@@ -2113,6 +2187,31 @@ export default function SystemUsersPage() {
                     </div>
                   )}
                 </div>
+
+                {/* Coin Balance */}
+                {selectedUser.coin !== undefined && (
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: 10,
+                      background: '#FFFBEB',
+                      border: '1px solid #FDE68A',
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 600, color: '#B45309', display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
+                      <Coins size={13} />
+                      Coin Balance
+                    </div>
+                    <div style={{ fontSize: 20, fontWeight: 700, color: '#92400E', fontVariantNumeric: 'tabular-nums' }}>
+                      {Number(selectedUser.coin).toLocaleString()}
+                    </div>
+                    {selectedUser.totalEarnedCoin !== undefined && (
+                      <div style={{ fontSize: 11, color: '#B45309', marginTop: 2 }}>
+                        Earned: {selectedUser.totalEarnedCoin} • Spent: {selectedUser.totalSpentCoin ?? 0}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Country */}
                 <div
