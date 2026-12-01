@@ -19,6 +19,19 @@ import {
   X,
   Upload,
   Tag,
+  Utensils,
+  Store,
+  ShoppingBag,
+  Car,
+  Home,
+  Briefcase,
+  Film,
+  Zap,
+  Plane,
+  HeartPulse,
+  GraduationCap,
+  User,
+  Globe,
 } from 'lucide-react';
 import { ShimmerTableRows, ShimmerMobileCardList } from '../../../../components/common/Shimmer';
 import { showSuccessAlert, showErrorToast } from '../../../../helpers/notification';
@@ -43,10 +56,133 @@ const getErrorMessage = (err: any, fallback: string): string => {
   );
 };
 
+const isImageUrl = (val?: string): boolean => {
+  if (!val) return false;
+  const trimmed = val.trim();
+  return (
+    /^https?:\/\//i.test(trimmed) ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('data:image/')
+  );
+};
+
+const isEmojiIcon = (val: string): boolean => {
+  if (!val) return false;
+  // Match actual Unicode pictographs/emojis, never ASCII icon names like "fastfood" or "store"
+  return /\p{Extended_Pictographic}/u.test(val) && !/[a-zA-Z0-9_-]/.test(val);
+};
+
+const renderMappedIcon = (name: string, iconSize: number) => {
+  const key = name.trim().toLowerCase();
+  if (key.includes('food') || key.includes('restaurant') || key.includes('dining') || key.includes('utensil')) {
+    return <Utensils size={iconSize} />;
+  }
+  if (key.includes('store') || key.includes('shop') || key.includes('mall')) {
+    return <Store size={iconSize} />;
+  }
+  if (key.includes('cart') || key.includes('bag') || key.includes('grocery')) {
+    return <ShoppingBag size={iconSize} />;
+  }
+  if (key.includes('car') || key.includes('vehicle') || key.includes('transport') || key.includes('taxi')) {
+    return <Car size={iconSize} />;
+  }
+  if (key.includes('home') || key.includes('house')) {
+    return <Home size={iconSize} />;
+  }
+  if (key.includes('work') || key.includes('business') || key.includes('office')) {
+    return <Briefcase size={iconSize} />;
+  }
+  if (key.includes('movie') || key.includes('film') || key.includes('entertain')) {
+    return <Film size={iconSize} />;
+  }
+  if (key.includes('bolt') || key.includes('electric') || key.includes('bill') || key.includes('utility')) {
+    return <Zap size={iconSize} />;
+  }
+  if (key.includes('flight') || key.includes('plane') || key.includes('travel')) {
+    return <Plane size={iconSize} />;
+  }
+  if (key.includes('health') || key.includes('medical') || key.includes('hospital')) {
+    return <HeartPulse size={iconSize} />;
+  }
+  if (key.includes('school') || key.includes('edu') || key.includes('book')) {
+    return <GraduationCap size={iconSize} />;
+  }
+  return <Tag size={iconSize} />;
+};
+
+const CategoryIcon: React.FC<{ image?: string; size?: number }> = ({ image, size = 34 }) => {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+
+  const trimmed = (image || '').trim();
+  const validUrl = isImageUrl(trimmed);
+  const imgError = failedSrc === trimmed;
+
+  if (trimmed && validUrl && !imgError) {
+    return (
+      <img
+        src={trimmed}
+        alt=""
+        onError={() => setFailedSrc(trimmed)}
+        style={{
+          width: size,
+          height: size,
+          borderRadius: 8,
+          objectFit: 'cover',
+          flexShrink: 0,
+          border: '1px solid var(--mc-border)',
+          background: '#F8FAFC',
+        }}
+      />
+    );
+  }
+
+  // Only render text directly when it is an actual Unicode emoji
+  if (trimmed && !validUrl && isEmojiIcon(trimmed)) {
+    return (
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderRadius: 8,
+          background: 'rgba(109,61,245,0.08)',
+          border: '1px solid rgba(109,61,245,0.14)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: Math.round(size * 0.5),
+          flexShrink: 0,
+        }}
+      >
+        {trimmed}
+      </div>
+    );
+  }
+
+  // Map Flutter/Material icon names (e.g. "fastfood", "store") to crisp Lucide icons, fallback to Tag
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: 8,
+        background: 'rgba(109,61,245,0.08)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: 'var(--mc-brand-purple)',
+        flexShrink: 0,
+      }}
+    >
+      {renderMappedIcon(trimmed, Math.round(size * 0.46))}
+    </div>
+  );
+};
+
 export default function CategoryPage() {
   const [allCategories, setAllCategories] = useState<CategoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'system' | 'user'>('all');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
 
@@ -95,17 +231,27 @@ export default function CategoryPage() {
     fetchCategories();
   }, [fetchCategories]);
 
-  // Client search filtering across all categories
+  const systemCount = useMemo(() => allCategories.filter((c) => !c.user).length, [allCategories]);
+  const userAddedCount = useMemo(() => allCategories.filter((c) => Boolean(c.user)).length, [allCategories]);
+
+  // Client search + scope filtering across all categories
   const allFiltered = useMemo(() => {
-    if (!search.trim()) return allCategories;
+    let list = allCategories;
+    if (scopeFilter === 'system') {
+      list = list.filter((cat) => !cat.user);
+    } else if (scopeFilter === 'user') {
+      list = list.filter((cat) => Boolean(cat.user));
+    }
+
+    if (!search.trim()) return list;
     const q = search.trim().toLowerCase();
-    return allCategories.filter((cat) => {
+    return list.filter((cat) => {
       const nameMatch = (cat.name || '').toLowerCase().includes(q);
       const descEn = typeof cat.description === 'object' ? (cat.description?.en || '').toLowerCase() : '';
       const descBn = typeof cat.description === 'object' ? (cat.description?.bn || '').toLowerCase() : '';
       return nameMatch || descEn.includes(q) || descBn.includes(q);
     });
-  }, [allCategories, search]);
+  }, [allCategories, scopeFilter, search]);
 
   const total = allFiltered.length;
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -316,7 +462,7 @@ export default function CategoryPage() {
         </div>
       </div>
 
-      {/* Search Toolbar */}
+      {/* Search & Scope Filter Toolbar */}
       <div
         style={{
           background: '#FFFFFF',
@@ -326,20 +472,72 @@ export default function CategoryPage() {
           marginBottom: 16,
           display: 'flex',
           alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
           gap: 12,
           boxShadow: 'var(--mc-shadow-sm)',
         }}
       >
-        <div className="mc-input-wrapper" style={{ flex: 1 }}>
+        <div className="mc-input-wrapper" style={{ flex: 1, minWidth: 220 }}>
           <Search size={16} className="mc-input-icon-left" />
           <input
             type="search"
             placeholder="Search categories..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             className="mc-input with-left-icon"
             style={{ height: 40 }}
           />
+        </div>
+
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            background: '#F8FAFC',
+            padding: 4,
+            borderRadius: 10,
+            border: '1px solid #E2E8F0',
+          }}
+        >
+          {(
+            [
+              { id: 'all', label: `All (${allCategories.length})` },
+              { id: 'system', label: `System (${systemCount})` },
+              { id: 'user', label: `User Added (${userAddedCount})` },
+            ] as const
+          ).map((tab) => {
+            const active = scopeFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setScopeFilter(tab.id);
+                  setPage(1);
+                }}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: 7,
+                  border: 'none',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  background: active ? '#FFFFFF' : 'transparent',
+                  color: active ? 'var(--mc-brand-purple)' : '#64748B',
+                  boxShadow: active ? '0 1px 2px rgba(15, 23, 42, 0.06)' : 'none',
+                  transition: 'all 0.15s ease',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -383,37 +581,67 @@ export default function CategoryPage() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        {cat.image ? (
-                          <img
-                            src={cat.image}
-                            alt={cat.name}
-                            style={{
-                              width: 34,
-                              height: 34,
-                              borderRadius: 8,
-                              objectFit: 'cover',
-                              border: '1px solid var(--mc-border)',
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: 34,
-                              height: 34,
-                              borderRadius: 8,
-                              background: 'rgba(109,61,245,0.08)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              color: 'var(--mc-brand-purple)',
-                            }}
-                          >
-                            <Tag size={16} />
-                          </div>
-                        )}
-                        <span style={{ fontWeight: 600, color: 'var(--mc-text-main)', fontSize: 13 }}>
-                          {cat.name}
-                        </span>
+                        <CategoryIcon image={cat.image} size={34} />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 600, color: 'var(--mc-text-main)', fontSize: 13 }}>
+                            {cat.name}
+                          </span>
+                          {cat.user ? (
+                            <span
+                              title="Added by an app user"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                fontSize: 10,
+                                fontWeight: 600,
+                                color: '#1D4ED8',
+                                background: '#EFF6FF',
+                                border: '1px solid #BFDBFE',
+                                padding: '1px 6px',
+                                borderRadius: 5,
+                              }}
+                            >
+                              <User size={10} />
+                              User Added
+                            </span>
+                          ) : (
+                            <span
+                              title="Global system category"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                fontSize: 10,
+                                fontWeight: 600,
+                                color: '#475569',
+                                background: '#F8FAFC',
+                                border: '1px solid #E2E8F0',
+                                padding: '1px 6px',
+                                borderRadius: 5,
+                              }}
+                            >
+                              <Globe size={10} />
+                              System
+                            </span>
+                          )}
+                          {cat.type && cat.type !== 'expense' && (
+                            <span
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 600,
+                                textTransform: 'capitalize',
+                                color: cat.type === 'income' ? '#15803D' : '#4338CA',
+                                background: cat.type === 'income' ? '#DCFCE7' : '#EEF2FF',
+                                border: cat.type === 'income' ? '1px solid #BBF7D0' : '1px solid #E0E7FF',
+                                padding: '1px 6px',
+                                borderRadius: 4,
+                              }}
+                            >
+                              {cat.type}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </td>
                     <td style={{ fontSize: 13, color: 'var(--mc-text-muted)', maxWidth: 300 }}>
@@ -479,30 +707,64 @@ export default function CategoryPage() {
                 <div key={cat._id || index} className="mc-mobile-card">
                   <div className="mc-mobile-card-header">
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                      {cat.image ? (
-                        <img
-                          src={cat.image}
-                          alt={cat.name}
-                          style={{ width: 32, height: 32, borderRadius: 6, objectFit: 'cover' }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: 32,
-                            height: 32,
-                            borderRadius: 6,
-                            background: 'rgba(109,61,245,0.08)',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: 'var(--mc-brand-purple)',
-                          }}
-                        >
-                          <Tag size={15} />
-                        </div>
-                      )}
+                      <CategoryIcon image={cat.image} size={32} />
                       <div>
-                        <div className="mc-mobile-card-title">{cat.name}</div>
+                        <div className="mc-mobile-card-title" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span>{cat.name}</span>
+                          {cat.user ? (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                fontSize: 9.5,
+                                fontWeight: 600,
+                                color: '#1D4ED8',
+                                background: '#EFF6FF',
+                                border: '1px solid #BFDBFE',
+                                padding: '1px 5px',
+                                borderRadius: 4,
+                              }}
+                            >
+                              <User size={9} />
+                              User Added
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 3,
+                                fontSize: 9.5,
+                                fontWeight: 600,
+                                color: '#475569',
+                                background: '#F8FAFC',
+                                border: '1px solid #E2E8F0',
+                                padding: '1px 5px',
+                                borderRadius: 4,
+                              }}
+                            >
+                              <Globe size={9} />
+                              System
+                            </span>
+                          )}
+                          {cat.type && cat.type !== 'expense' && (
+                            <span
+                              style={{
+                                fontSize: 9.5,
+                                fontWeight: 600,
+                                textTransform: 'capitalize',
+                                color: cat.type === 'income' ? '#15803D' : '#4338CA',
+                                background: cat.type === 'income' ? '#DCFCE7' : '#EEF2FF',
+                                border: cat.type === 'income' ? '1px solid #BBF7D0' : '1px solid #E0E7FF',
+                                padding: '1px 5px',
+                                borderRadius: 4,
+                              }}
+                            >
+                              {cat.type}
+                            </span>
+                          )}
+                        </div>
                         <div className="mc-mobile-card-sub">{getDescriptionPreview(cat)}</div>
                       </div>
                     </div>
@@ -678,18 +940,7 @@ export default function CategoryPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                     {addImage ? (
                       <div style={{ position: 'relative', width: 60, height: 60 }}>
-                        <img
-                          src={addImage}
-                          alt="Category preview"
-                          style={{
-                            width: '100%',
-                            height: '100%',
-                            borderRadius: 10,
-                            objectFit: 'cover',
-                            border: '1px solid var(--mc-border)',
-                            boxShadow: 'var(--mc-shadow-sm)',
-                          }}
-                        />
+                        <CategoryIcon image={addImage} size={60} />
                         <button
                           type="button"
                           onClick={() => setAddImage('')}
@@ -868,18 +1119,7 @@ export default function CategoryPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                     {editImage ? (
                       <div style={{ position: 'relative', width: 60, height: 60 }}>
-                        <img
-                          src={editImage}
-                          alt="Category preview"
-                          style={{
-                            width: '100%',
-                            height: '100%',
-                            borderRadius: 10,
-                            objectFit: 'cover',
-                            border: '1px solid var(--mc-border)',
-                            boxShadow: 'var(--mc-shadow-sm)',
-                          }}
-                        />
+                        <CategoryIcon image={editImage} size={60} />
                         <button
                           type="button"
                           onClick={() => setEditImage('')}

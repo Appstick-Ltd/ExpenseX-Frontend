@@ -25,6 +25,7 @@ import {
   Layers,
   DollarSign,
   TrendingUp,
+  Coins,
 } from 'lucide-react';
 import { ShimmerTableRows, ShimmerMobileCardList } from '../../../../components/common/Shimmer';
 import { showErrorToast } from '../../../../helpers/notification';
@@ -943,7 +944,7 @@ export default function SubscriptionHistoryPage() {
             >
               <option value="all">All Sources</option>
               <option value="paid">Google Play / Paid</option>
-              <option value="coin">🪙 Coin Redeemed</option>
+              <option value="coin">Coin Redeemed</option>
             </select>
           </div>
 
@@ -1255,16 +1256,20 @@ export default function SubscriptionHistoryPage() {
                               {isCoinRedeemed && (
                                 <span
                                   style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 3,
                                     fontSize: 10,
-                                    fontWeight: 700,
+                                    fontWeight: 600,
                                     padding: '1px 6px',
                                     borderRadius: 4,
                                     background: '#F5F3FF',
-                                    color: '#6D28D9',
+                                    color: '#5B21B6',
                                     border: '1px solid #DDD6FE',
                                   }}
                                 >
-                                  🪙 Coin Redeemed
+                                  <Coins size={10} color="#7C3AED" />
+                                  Coin Redeemed
                                 </span>
                               )}
                             </div>
@@ -1312,12 +1317,16 @@ export default function SubscriptionHistoryPage() {
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
                               <span
                                 style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
                                   fontSize: 13,
                                   fontWeight: 700,
-                                  color: '#6D28D9',
+                                  color: '#5B21B6',
                                 }}
                               >
-                                🪙 {coinSpent > 0 ? `${coinSpent.toLocaleString()} Coins` : 'Coin Redeem'}
+                                <Coins size={13} color="#7C3AED" />
+                                {coinSpent > 0 ? `${coinSpent.toLocaleString()} Coins` : 'Coin Redeem'}
                               </span>
                               <span style={{ fontSize: 10.5, color: 'var(--mc-text-subtle)' }}>
                                 Redeemed (0 {item.currency || 'USD'})
@@ -1471,16 +1480,20 @@ export default function SubscriptionHistoryPage() {
                         {isCoinRedeemed && (
                           <span
                             style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3,
                               fontSize: 10,
-                              fontWeight: 700,
+                              fontWeight: 600,
                               padding: '1px 6px',
                               borderRadius: 4,
                               background: '#F5F3FF',
-                              color: '#6D28D9',
+                              color: '#5B21B6',
                               border: '1px solid #DDD6FE',
                             }}
                           >
-                            🪙 Coin Redeemed
+                            <Coins size={10} color="#7C3AED" />
+                            Coin Redeemed
                           </span>
                         )}
                       </div>
@@ -1490,8 +1503,9 @@ export default function SubscriptionHistoryPage() {
                     </div>
                     <div style={{ textAlign: 'right' }}>
                       {isCoinRedeemed ? (
-                        <div style={{ fontWeight: 700, color: '#6D28D9' }}>
-                          🪙 {coinSpent > 0 ? `${coinSpent.toLocaleString()} Coins` : 'Redeemed'}
+                        <div style={{ fontWeight: 700, color: '#5B21B6', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <Coins size={12} color="#7C3AED" />
+                          {coinSpent > 0 ? `${coinSpent.toLocaleString()} Coins` : 'Redeemed'}
                         </div>
                       ) : (
                         <div style={{ fontWeight: 700, color: 'var(--mc-text-main)' }}>
@@ -1756,8 +1770,9 @@ export default function SubscriptionHistoryPage() {
                     {isCoinRedeemedSub(selectedItem) ? 'COINS REDEEMED' : 'AMOUNT PAID'}
                   </span>
                   {isCoinRedeemedSub(selectedItem) ? (
-                    <div style={{ fontSize: 16, fontWeight: 700, color: '#6D28D9', marginTop: 2 }}>
-                      🪙 {Number(selectedItem.coin || 0).toLocaleString()} Coins
+                    <div style={{ fontSize: 16, fontWeight: 700, color: '#5B21B6', marginTop: 2, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <Coins size={16} color="#7C3AED" />
+                      {Number(selectedItem.coin || 0).toLocaleString()} Coins
                     </div>
                   ) : (
                     <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--mc-text-main)', marginTop: 2 }}>
@@ -1789,10 +1804,20 @@ export default function SubscriptionHistoryPage() {
                     <span
                       style={{
                         fontWeight: 700,
-                        color: isCoinRedeemedSub(selectedItem) ? '#6D28D9' : '#2563EB',
+                        color: isCoinRedeemedSub(selectedItem) ? '#5B21B6' : '#2563EB',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
                       }}
                     >
-                      {isCoinRedeemedSub(selectedItem) ? '🪙 Coin Redemption' : 'Google Play'}
+                      {isCoinRedeemedSub(selectedItem) ? (
+                        <>
+                          <Coins size={12} color="#7C3AED" />
+                          Coin Redemption
+                        </>
+                      ) : (
+                        'Google Play'
+                      )}
                     </span>
                   </div>
 

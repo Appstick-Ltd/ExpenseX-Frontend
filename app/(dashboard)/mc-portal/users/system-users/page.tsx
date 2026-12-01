@@ -1086,9 +1086,9 @@ export default function SystemUsersPage() {
             activeColor="#D97706"
             options={[
               { label: 'All Plans', value: 'all' },
-              { label: '👑 Pro (All)', value: 'pro' },
-              { label: '💳 Pro (Paid)', value: 'pro_paid' },
-              { label: '🪙 Pro (Coin Redeemed)', value: 'pro_redeemed' },
+              { label: 'Pro (All)', value: 'pro' },
+              { label: 'Pro — Paid', value: 'pro_paid' },
+              { label: 'Pro — Coin Redeemed', value: 'pro_redeemed' },
               { label: 'Free Tier', value: 'free' },
             ]}
           />
@@ -1299,35 +1299,23 @@ export default function SystemUsersPage() {
                               </span>
                               {isPro && (
                                 <span
+                                  title={
+                                    isCoinRedeemed
+                                      ? `Pro via Coin Redemption${coinSpent > 0 ? ` (${coinSpent} coins)` : ''}`
+                                      : 'Pro Subscriber'
+                                  }
                                   style={{
                                     fontSize: 10,
                                     fontWeight: 700,
-                                    color: '#D97706',
+                                    color: '#B45309',
                                     background: '#FEF3C7',
+                                    border: '1px solid #FDE68A',
                                     padding: '1px 5px',
                                     borderRadius: 4,
                                     letterSpacing: '0.04em',
                                   }}
                                 >
                                   PRO
-                                </span>
-                              )}
-                              {isCoinRedeemed && (
-                                <span
-                                  title={coinSpent > 0 ? `Redeemed using ${coinSpent} Coins` : 'Redeemed using Coins'}
-                                  style={{
-                                    fontSize: 9.5,
-                                    fontWeight: 700,
-                                    color: '#6D28D9',
-                                    background: '#F5F3FF',
-                                    border: '1px solid #DDD6FE',
-                                    padding: '1px 5px',
-                                    borderRadius: 4,
-                                    letterSpacing: '0.02em',
-                                    whiteSpace: 'nowrap',
-                                  }}
-                                >
-                                  🪙 REDEEMED
                                 </span>
                               )}
                             </div>
@@ -1343,52 +1331,97 @@ export default function SystemUsersPage() {
                         </div>
                       </td>
 
-                      {/* Plan: Compact & Short */}
+                      {/* Plan: Clean SaaS Badge + Source */}
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {isPro ? (
-                          <div style={{ display: 'inline-flex', flexDirection: 'column', gap: 3 }}>
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <div style={{ display: 'inline-flex', flexDirection: 'column', gap: 4 }}>
+                            {isCoinRedeemed ? (
+                              <div
+                                title={coinSpent > 0 ? `Redeemed using ${coinSpent} Coins` : 'Redeemed using Coins'}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  borderRadius: 6,
+                                  border: '1px solid #E2E8F0',
+                                  background: '#FFFFFF',
+                                  boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+                                  overflow: 'hidden',
+                                  width: 'fit-content',
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    padding: '2px 7px',
+                                    background: '#FFFBEB',
+                                    color: '#92400E',
+                                    fontWeight: 700,
+                                    fontSize: 11,
+                                    borderRight: '1px solid #E2E8F0',
+                                  }}
+                                >
+                                  <Crown size={11} color="#D97706" />
+                                  Pro
+                                </span>
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    padding: '2px 7px',
+                                    background: '#F5F3FF',
+                                    color: '#5B21B6',
+                                    fontWeight: 600,
+                                    fontSize: 11,
+                                  }}
+                                >
+                                  <Coins size={11} color="#7C3AED" />
+                                  Coin Redeem
+                                </span>
+                              </div>
+                            ) : (
                               <span
                                 style={{
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   gap: 4,
-                                  background: '#FEF3C7',
+                                  background: '#FFFBEB',
                                   color: '#92400E',
-                                  border: '1px solid #FCD34D',
+                                  border: '1px solid #FDE68A',
                                   padding: '2px 8px',
                                   borderRadius: 6,
                                   fontWeight: 700,
-                                  fontSize: 11.5,
-                                  whiteSpace: 'nowrap',
+                                  fontSize: 11,
+                                  width: 'fit-content',
+                                  boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
                                 }}
                               >
-                                👑 Pro
+                                <Crown size={11} color="#D97706" />
+                                Pro
                               </span>
-                              {isCoinRedeemed && (
-                                <span
-                                  title={coinSpent > 0 ? `Subscribed via ${coinSpent} Coins` : 'Subscribed via Coin Redeem'}
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 3,
-                                    background: '#F5F3FF',
-                                    color: '#6D28D9',
-                                    border: '1px solid #DDD6FE',
-                                    padding: '2px 6px',
-                                    borderRadius: 6,
-                                    fontWeight: 700,
-                                    fontSize: 10.5,
-                                    whiteSpace: 'nowrap',
-                                  }}
-                                >
-                                  🪙 {coinSpent > 0 ? `${coinSpent} Coins` : 'Coin Redeem'}
-                                </span>
-                              )}
-                            </div>
-                            {planName && (
-                              <span style={{ fontSize: 10.5, color: '#D97706', fontWeight: 600 }}>
-                                {planName}
+                            )}
+                            {(planName || (isCoinRedeemed && coinSpent > 0)) && (
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  color: '#64748B',
+                                  fontWeight: 500,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                }}
+                              >
+                                {planName && <span>{planName}</span>}
+                                {planName && isCoinRedeemed && coinSpent > 0 && (
+                                  <span style={{ color: '#CBD5E1' }}>•</span>
+                                )}
+                                {isCoinRedeemed && coinSpent > 0 && (
+                                  <span style={{ color: '#6D28D9', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                                    {coinSpent} coins
+                                  </span>
+                                )}
                               </span>
                             )}
                           </div>
@@ -1397,13 +1430,13 @@ export default function SystemUsersPage() {
                             style={{
                               display: 'inline-flex',
                               alignItems: 'center',
-                              background: '#F1F5F9',
+                              background: '#F8FAFC',
                               color: '#475569',
                               border: '1px solid #E2E8F0',
                               padding: '2px 8px',
                               borderRadius: 6,
                               fontWeight: 600,
-                              fontSize: 11.5,
+                              fontSize: 11,
                               whiteSpace: 'nowrap',
                             }}
                           >
@@ -1614,16 +1647,20 @@ export default function SystemUsersPage() {
                             {isCoinRedeemed && (
                               <span
                                 style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 3,
                                   fontSize: 9,
-                                  fontWeight: 700,
-                                  color: '#6D28D9',
+                                  fontWeight: 600,
+                                  color: '#5B21B6',
                                   background: '#F5F3FF',
                                   border: '1px solid #DDD6FE',
                                   padding: '1px 5px',
                                   borderRadius: 4,
                                 }}
                               >
-                                🪙 REDEEMED
+                                <Coins size={9} color="#7C3AED" />
+                                Redeemed
                               </span>
                             )}
                           </div>
@@ -1652,22 +1689,27 @@ export default function SystemUsersPage() {
                         <span className="mc-mobile-card-value" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                           {isPro ? (
                             <>
-                              <span style={{ fontWeight: 700, color: '#D97706' }}>
-                                👑 Pro {planName ? `• ${planName}` : ''}
+                              <span style={{ fontWeight: 700, color: '#D97706', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <Crown size={11} color="#B45309" />
+                                Pro {planName ? `• ${planName}` : ''}
                               </span>
                               {isCoinRedeemed && (
                                 <span
                                   style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 3,
                                     fontSize: 10,
-                                    fontWeight: 700,
-                                    color: '#6D28D9',
+                                    fontWeight: 600,
+                                    color: '#5B21B6',
                                     background: '#F5F3FF',
                                     border: '1px solid #DDD6FE',
                                     padding: '1px 6px',
                                     borderRadius: 4,
                                   }}
                                 >
-                                  🪙 {coinSpent > 0 ? `${coinSpent} Coins` : 'Coin Redeem'}
+                                  <Coins size={10} color="#7C3AED" />
+                                  Coin Redeemed{coinSpent > 0 ? ` (${coinSpent} coins)` : ''}
                                 </span>
                               )}
                             </>
@@ -1876,31 +1918,39 @@ export default function SystemUsersPage() {
                     {(selectedUser.isPro || selectedUser.activeSubscription) && (
                       <span
                         style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
                           fontSize: 10,
                           fontWeight: 700,
-                          color: '#D97706',
+                          color: '#B45309',
                           background: '#FEF3C7',
                           border: '1px solid #FCD34D',
-                          padding: '2px 6px',
+                          padding: '2px 7px',
                           borderRadius: 4,
                         }}
                       >
-                        👑 PRO SUBSCRIBER
+                        <Crown size={11} color="#D97706" />
+                        PRO SUBSCRIBER
                       </span>
                     )}
                     {(selectedUser.isCoinRedeemed || isCoinRedeemedSub(selectedUser.activeSubscription)) && (
                       <span
                         style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
                           fontSize: 10,
                           fontWeight: 700,
-                          color: '#6D28D9',
+                          color: '#5B21B6',
                           background: '#F5F3FF',
                           border: '1px solid #DDD6FE',
-                          padding: '2px 6px',
+                          padding: '2px 7px',
                           borderRadius: 4,
                         }}
                       >
-                        🪙 COIN REDEEMED
+                        <Coins size={11} color="#7C3AED" />
+                        COIN REDEEMED
                       </span>
                     )}
                   </div>
@@ -1968,10 +2018,23 @@ export default function SystemUsersPage() {
                       </div>
                       <div>
                         <span style={{ color: '#92400E', fontWeight: 600 }}>Source: </span>
-                        <span style={{ fontWeight: 700, color: modalCoinRedeemed ? '#6D28D9' : '#78350F' }}>
-                          {modalCoinRedeemed
-                            ? `🪙 Coin Redeem${modalCoinSpent > 0 ? ` (${modalCoinSpent} Coins)` : ''}`
-                            : 'Google Play'}
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            color: modalCoinRedeemed ? '#5B21B6' : '#78350F',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                          }}
+                        >
+                          {modalCoinRedeemed ? (
+                            <>
+                              <Coins size={12} color="#7C3AED" />
+                              Coin Redemption{modalCoinSpent > 0 ? ` (${modalCoinSpent} Coins)` : ''}
+                            </>
+                          ) : (
+                            'Google Play'
+                          )}
                         </span>
                       </div>
                       <div>
