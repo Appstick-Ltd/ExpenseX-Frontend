@@ -63,6 +63,7 @@ export interface SubscriptionHistoryItem {
   expiryTime?: string;
   autoRenewing?: boolean;
   amount?: number;
+  coin?: number;
   currency?: string;
   paymentState?: number;
   acknowledgementState?: number;
@@ -141,6 +142,14 @@ const CURRENCY_META: Record<string, { symbol: string; flag: string; name: string
   AUD: { symbol: 'A$', flag: '🇦🇺', name: 'Australian Dollar', toUsdRate: 0.65 },
 };
 
+const isCoinRedeemedSub = (item?: Partial<SubscriptionHistoryItem> | null): boolean => {
+  if (!item) return false;
+  if (Number(item.coin) > 0) return true;
+  if (typeof item.orderId === 'string' && item.orderId.startsWith('coin_sub_')) return true;
+  if (typeof item.purchaseToken === 'string' && item.purchaseToken.startsWith('coin_token_')) return true;
+  return false;
+};
+
 export default function SubscriptionHistoryPage() {
   const [historyList, setHistoryList] = useState<SubscriptionHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -150,6 +159,7 @@ export default function SubscriptionHistoryPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'refunded' | 'other'>('all');
   const [currencyFilter, setCurrencyFilter] = useState<string>('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'paid' | 'coin'>('all');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [total, setTotal] = useState(0);
@@ -261,6 +271,13 @@ export default function SubscriptionHistoryPage() {
       );
     }
 
+    // Source filter (Paid vs Coin Redeemed)
+    if (sourceFilter === 'coin') {
+      result = result.filter((item) => isCoinRedeemedSub(item));
+    } else if (sourceFilter === 'paid') {
+      result = result.filter((item) => !isCoinRedeemedSub(item));
+    }
+
     // Client-side search for instantaneous feedback
     if (search.trim()) {
       const q = search.trim().toLowerCase();
@@ -311,7 +328,7 @@ export default function SubscriptionHistoryPage() {
     }
 
     return result;
-  }, [historyList, statusFilter, currencyFilter, search]);
+  }, [historyList, statusFilter, currencyFilter, sourceFilter, search]);
 
   // Pagination calculation
   const totalItems = filteredList.length;
@@ -901,6 +918,35 @@ export default function SubscriptionHistoryPage() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {/* Source Filter Dropdown */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mc-text-subtle)' }}>
+              Source:
+            </span>
+            <select
+              value={sourceFilter}
+              onChange={(e) => {
+                setSourceFilter(e.target.value as 'all' | 'paid' | 'coin');
+                setPage(1);
+              }}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 8,
+                border: '1px solid #E2E8F0',
+                background: '#FFFFFF',
+                fontSize: 12,
+                fontWeight: 600,
+                color: sourceFilter !== 'all' ? 'var(--mc-brand-purple)' : 'var(--mc-text-main)',
+                cursor: 'pointer',
+                outline: 'none',
+              }}
+            >
+              <option value="all">All Sources</option>
+              <option value="paid">Google Play / Paid</option>
+              <option value="coin">🪙 Coin Redeemed</option>
+            </select>
+          </div>
+
           {/* Currency Filter Dropdown */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mc-text-subtle)' }}>
@@ -1107,6 +1153,8 @@ export default function SubscriptionHistoryPage() {
                       item.subscriptionId ||
                       'Subscription';
                     const planNameBn = item.subscriptionPlan?.name?.bn;
+                    const isCoinRedeemed = isCoinRedeemedSub(item);
+                    const coinSpent = Number(item.coin ?? 0);
 
                     return (
                       <tr
@@ -1204,6 +1252,21 @@ export default function SubscriptionHistoryPage() {
                               >
                                 {item.basePlanId || item.subscriptionPlan?.productId || 'plan'}
                               </span>
+                              {isCoinRedeemed && (
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    fontWeight: 700,
+                                    padding: '1px 6px',
+                                    borderRadius: 4,
+                                    background: '#F5F3FF',
+                                    color: '#6D28D9',
+                                    border: '1px solid #DDD6FE',
+                                  }}
+                                >
+                                  🪙 Coin Redeemed
+                                </span>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -1245,18 +1308,35 @@ export default function SubscriptionHistoryPage() {
 
                         {/* Amount */}
                         <td style={{ padding: '14px 16px' }}>
-                          <span
-                            style={{
-                              fontSize: 13,
-                              fontWeight: 700,
-                              color: 'var(--mc-text-main)',
-                            }}
-                          >
-                            {item.amount !== undefined ? Number(item.amount).toLocaleString() : '0'}{' '}
-                            <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--mc-text-muted)' }}>
-                              {item.currency || 'USD'}
+                          {isCoinRedeemed ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                              <span
+                                style={{
+                                  fontSize: 13,
+                                  fontWeight: 700,
+                                  color: '#6D28D9',
+                                }}
+                              >
+                                🪙 {coinSpent > 0 ? `${coinSpent.toLocaleString()} Coins` : 'Coin Redeem'}
+                              </span>
+                              <span style={{ fontSize: 10.5, color: 'var(--mc-text-subtle)' }}>
+                                Redeemed (0 {item.currency || 'USD'})
+                              </span>
+                            </div>
+                          ) : (
+                            <span
+                              style={{
+                                fontSize: 13,
+                                fontWeight: 700,
+                                color: 'var(--mc-text-main)',
+                              }}
+                            >
+                              {item.amount !== undefined ? Number(item.amount).toLocaleString() : '0'}{' '}
+                              <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--mc-text-muted)' }}>
+                                {item.currency || 'USD'}
+                              </span>
                             </span>
-                          </span>
+                          )}
                         </td>
 
                         {/* Period */}
@@ -1338,6 +1418,8 @@ export default function SubscriptionHistoryPage() {
                 item.user && typeof item.user === 'object'
                   ? (item.user as SubscriptionHistoryUser)
                   : null;
+              const isCoinRedeemed = isCoinRedeemedSub(item);
+              const coinSpent = Number(item.coin ?? 0);
 
               return (
                 <div
@@ -1384,17 +1466,38 @@ export default function SubscriptionHistoryPage() {
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 600, color: 'var(--mc-text-main)' }}>
-                        {item.subscriptionPlan?.name?.en || item.basePlanId || 'Plan'}
+                      <div style={{ fontWeight: 600, color: 'var(--mc-text-main)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span>{item.subscriptionPlan?.name?.en || item.basePlanId || 'Plan'}</span>
+                        {isCoinRedeemed && (
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              padding: '1px 6px',
+                              borderRadius: 4,
+                              background: '#F5F3FF',
+                              color: '#6D28D9',
+                              border: '1px solid #DDD6FE',
+                            }}
+                          >
+                            🪙 Coin Redeemed
+                          </span>
+                        )}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--mc-text-subtle)' }}>
                         Exp: {formatShortDate(item.expiryTime)}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontWeight: 700, color: 'var(--mc-text-main)' }}>
-                        {Number(item.amount || 0).toLocaleString()} {item.currency || 'USD'}
-                      </div>
+                      {isCoinRedeemed ? (
+                        <div style={{ fontWeight: 700, color: '#6D28D9' }}>
+                          🪙 {coinSpent > 0 ? `${coinSpent.toLocaleString()} Coins` : 'Redeemed'}
+                        </div>
+                      ) : (
+                        <div style={{ fontWeight: 700, color: 'var(--mc-text-main)' }}>
+                          {Number(item.amount || 0).toLocaleString()} {item.currency || 'USD'}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1601,7 +1704,9 @@ export default function SubscriptionHistoryPage() {
                     Subscription Details
                   </h3>
                   <span style={{ fontSize: 12, color: 'var(--mc-text-subtle)' }}>
-                    Google Play Order & Transaction Record
+                    {isCoinRedeemedSub(selectedItem)
+                      ? 'Coin-Redeemed Subscription Record'
+                      : 'Google Play Order & Transaction Record'}
                   </span>
                 </div>
               </div>
@@ -1648,11 +1753,17 @@ export default function SubscriptionHistoryPage() {
 
                 <div style={{ textAlign: 'right' }}>
                   <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--mc-text-muted)' }}>
-                    AMOUNT PAID
+                    {isCoinRedeemedSub(selectedItem) ? 'COINS REDEEMED' : 'AMOUNT PAID'}
                   </span>
-                  <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--mc-text-main)', marginTop: 2 }}>
-                    {Number(selectedItem.amount || 0).toLocaleString()} {selectedItem.currency || 'USD'}
-                  </div>
+                  {isCoinRedeemedSub(selectedItem) ? (
+                    <div style={{ fontSize: 16, fontWeight: 700, color: '#6D28D9', marginTop: 2 }}>
+                      🪙 {Number(selectedItem.coin || 0).toLocaleString()} Coins
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--mc-text-main)', marginTop: 2 }}>
+                      {Number(selectedItem.amount || 0).toLocaleString()} {selectedItem.currency || 'USD'}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1674,7 +1785,21 @@ export default function SubscriptionHistoryPage() {
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: 'var(--mc-text-muted)' }}>Google Play Order ID:</span>
+                    <span style={{ color: 'var(--mc-text-muted)' }}>Source:</span>
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        color: isCoinRedeemedSub(selectedItem) ? '#6D28D9' : '#2563EB',
+                      }}
+                    >
+                      {isCoinRedeemedSub(selectedItem) ? '🪙 Coin Redemption' : 'Google Play'}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ color: 'var(--mc-text-muted)' }}>
+                      {isCoinRedeemedSub(selectedItem) ? 'Order ID:' : 'Google Play Order ID:'}
+                    </span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>
                         {selectedItem.orderId || '—'}
@@ -1779,7 +1904,11 @@ export default function SubscriptionHistoryPage() {
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: 'var(--mc-text-muted)' }}>Auto Renew:</span>
                     <span style={{ fontWeight: 600, color: selectedItem.autoRenewing ? '#16A34A' : '#64748B' }}>
-                      {selectedItem.autoRenewing ? 'Enabled' : 'Disabled'}
+                      {selectedItem.autoRenewing
+                        ? 'Enabled'
+                        : isCoinRedeemedSub(selectedItem)
+                        ? 'Disabled (Coin Redeem)'
+                        : 'Disabled'}
                     </span>
                   </div>
                 </div>

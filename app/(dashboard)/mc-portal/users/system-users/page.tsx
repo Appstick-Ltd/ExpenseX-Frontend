@@ -37,6 +37,8 @@ export interface UserSubscription {
   status?: string;
   expiryTime?: string;
   autoRenewing?: boolean;
+  coin?: number;
+  isCoinRedeemed?: boolean;
   planDetails?: {
     name?: string;
     billingPeriod?: string;
@@ -74,6 +76,7 @@ export interface UserItem {
   deletedAt?: string | null;
   activeSubscription?: UserSubscription | null;
   isPro?: boolean;
+  isCoinRedeemed?: boolean;
   [key: string]: any;
 }
 
@@ -82,6 +85,7 @@ interface UserStats {
   activeUsers: number;
   deletedUsers: number;
   proUsers: number;
+  redeemedProUsers: number;
   freeUsers: number;
   totalAiCredit: number;
   avgAiCredit: number;
@@ -222,7 +226,15 @@ function ProfessionalDropdown({
   );
 }
 
-// Helper to fetch active subscriptions from Google Play history
+const isCoinRedeemedSub = (sub: any): boolean => {
+  if (!sub) return false;
+  if (Number(sub.coin) > 0) return true;
+  if (typeof sub.orderId === 'string' && sub.orderId.startsWith('coin_sub_')) return true;
+  if (typeof sub.purchaseToken === 'string' && sub.purchaseToken.startsWith('coin_token_')) return true;
+  return Boolean(sub.isCoinRedeemed);
+};
+
+// Helper to fetch active subscriptions from subscription history
 async function fetchActiveSubscriptionsMap(): Promise<Map<string, any>> {
   const activeMap = new Map<string, any>();
   try {
@@ -235,14 +247,14 @@ async function fetchActiveSubscriptionsMap(): Promise<Map<string, any>> {
       const isNotExpired = sub.expiryTime ? new Date(sub.expiryTime) > now : true;
 
       if (status === 'active' && isNotExpired) {
-        // Map by userId
+        // Map by userId (preserve newest record if multiple exist)
         const userId = typeof sub.user === 'object' ? sub.user?._id : sub.user;
-        if (userId) {
+        if (userId && !activeMap.has(String(userId))) {
           activeMap.set(String(userId), sub);
         }
         // Also map by user email (case-insensitive)
         const userEmail = typeof sub.user === 'object' ? sub.user?.email : undefined;
-        if (userEmail) {
+        if (userEmail && !activeMap.has(userEmail.toLowerCase().trim())) {
           activeMap.set(userEmail.toLowerCase().trim(), sub);
         }
       }
@@ -273,16 +285,23 @@ function enrichUserWithSubscription(u: UserItem, activeSubMap: Map<string, any>)
             ? 'Standard Plan'
             : 'Starter Monthly');
 
+    const coinSpent = Number(activeSub.coin ?? 0);
+    const isCoinRedeemed = isCoinRedeemedSub(activeSub);
+
     return {
       ...u,
       isPro: true,
+      isCoinRedeemed,
       activeSubscription: {
         _id: activeSub._id,
         orderId: activeSub.orderId,
         productId: activeSub.productId || activeSub.basePlanId,
+        purchaseToken: activeSub.purchaseToken,
         status: activeSub.status || 'active',
         expiryTime: activeSub.expiryTime,
         autoRenewing: activeSub.autoRenewing,
+        coin: coinSpent > 0 ? coinSpent : undefined,
+        isCoinRedeemed,
         planDetails: {
           name: planName,
           amount: activeSub.amount,
@@ -302,7 +321,7 @@ export default function SystemUsersPage() {
   // Filter States
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'deleted'>('all');
-  const [planFilter, setPlanFilter] = useState<'all' | 'pro' | 'free'>('all');
+  const [planFilter, setPlanFilter] = useState<'all' | 'pro' | 'pro_paid' | 'pro_redeemed' | 'free'>('all');
   const [countryFilter, setCountryFilter] = useState<string>('all');
   const [creditFilter, setCreditFilter] = useState<'all' | 'high' | 'low' | 'zero'>('all');
   const [dateFilter, setDateFilter] = useState<'all' | '7d' | '30d' | '1y'>('all');
@@ -318,6 +337,7 @@ export default function SystemUsersPage() {
     activeUsers: 0,
     deletedUsers: 0,
     proUsers: 0,
+    redeemedProUsers: 0,
     freeUsers: 0,
     totalAiCredit: 0,
     avgAiCredit: 0,
@@ -376,6 +396,9 @@ export default function SystemUsersPage() {
       const activeUsers = enrichedAll.filter((u) => u.status !== 'deleted' && u.status !== false).length;
       const deletedUsers = enrichedAll.filter((u) => u.status === 'deleted' || u.status === false).length;
       const proUsers = enrichedAll.filter((u) => Boolean(u.isPro || u.activeSubscription)).length;
+      const redeemedProUsers = enrichedAll.filter(
+        (u) => Boolean(u.isPro || u.activeSubscription) && Boolean(u.isCoinRedeemed || isCoinRedeemedSub(u.activeSubscription)),
+      ).length;
       const freeUsers = Math.max(0, totalUsers - proUsers);
       const totalAiCredit = enrichedAll.reduce(
         (sum, u) => sum + Number(u.ai_credit ?? u.aiCredit ?? 0),
@@ -391,6 +414,7 @@ export default function SystemUsersPage() {
         activeUsers,
         deletedUsers,
         proUsers,
+        redeemedProUsers,
         freeUsers,
         totalAiCredit,
         avgAiCredit,
@@ -420,9 +444,17 @@ export default function SystemUsersPage() {
       filtered = filtered.filter((u) => u.status === 'deleted' || u.status === false);
     }
 
-    // 2. Plan Filter: pro vs free
+    // 2. Plan Filter: pro vs pro_paid vs pro_redeemed vs free
     if (planFilter === 'pro') {
       filtered = filtered.filter((u) => Boolean(u.isPro || u.activeSubscription));
+    } else if (planFilter === 'pro_paid') {
+      filtered = filtered.filter(
+        (u) => Boolean(u.isPro || u.activeSubscription) && !u.isCoinRedeemed && !isCoinRedeemedSub(u.activeSubscription),
+      );
+    } else if (planFilter === 'pro_redeemed') {
+      filtered = filtered.filter(
+        (u) => Boolean(u.isPro || u.activeSubscription) && Boolean(u.isCoinRedeemed || isCoinRedeemedSub(u.activeSubscription)),
+      );
     } else if (planFilter === 'free') {
       filtered = filtered.filter((u) => !u.isPro && !u.activeSubscription);
     }
@@ -784,7 +816,11 @@ export default function SystemUsersPage() {
             {stats.proUsers || 0}
           </div>
           <div style={{ fontSize: 11, color: planFilter === 'pro' ? '#92400E' : 'var(--mc-text-muted)', marginTop: 4 }}>
-            {planFilter === 'pro' ? '✓ Filter active' : 'Paid active subscribers'}
+            {planFilter === 'pro'
+              ? '✓ Filter active'
+              : stats.redeemedProUsers > 0
+              ? `Paid + ${stats.redeemedProUsers} coin redeemed`
+              : 'Paid active subscribers'}
           </div>
         </div>
 
@@ -1050,7 +1086,9 @@ export default function SystemUsersPage() {
             activeColor="#D97706"
             options={[
               { label: 'All Plans', value: 'all' },
-              { label: '👑 Pro Only', value: 'pro' },
+              { label: '👑 Pro (All)', value: 'pro' },
+              { label: '💳 Pro (Paid)', value: 'pro_paid' },
+              { label: '🪙 Pro (Coin Redeemed)', value: 'pro_redeemed' },
               { label: 'Free Tier', value: 'free' },
             ]}
           />
@@ -1196,6 +1234,8 @@ export default function SystemUsersPage() {
                 users.map((u, index) => {
                   const isDeleted = u.status === 'deleted' || u.status === false;
                   const isPro = !!(u.isPro || u.activeSubscription);
+                  const isCoinRedeemed = isPro && !!(u.isCoinRedeemed || isCoinRedeemedSub(u.activeSubscription));
+                  const coinSpent = Number(u.activeSubscription?.coin ?? 0);
                   const creditVal = Number(u.ai_credit ?? u.aiCredit ?? 0);
                   const planName = u.activeSubscription?.planDetails?.name;
 
@@ -1272,6 +1312,24 @@ export default function SystemUsersPage() {
                                   PRO
                                 </span>
                               )}
+                              {isCoinRedeemed && (
+                                <span
+                                  title={coinSpent > 0 ? `Redeemed using ${coinSpent} Coins` : 'Redeemed using Coins'}
+                                  style={{
+                                    fontSize: 9.5,
+                                    fontWeight: 700,
+                                    color: '#6D28D9',
+                                    background: '#F5F3FF',
+                                    border: '1px solid #DDD6FE',
+                                    padding: '1px 5px',
+                                    borderRadius: 4,
+                                    letterSpacing: '0.02em',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  🪙 REDEEMED
+                                </span>
+                              )}
                             </div>
                             <div style={{ fontSize: 12, color: 'var(--mc-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
                               {u.email}
@@ -1288,24 +1346,46 @@ export default function SystemUsersPage() {
                       {/* Plan: Compact & Short */}
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {isPro ? (
-                          <div style={{ display: 'inline-flex', flexDirection: 'column', gap: 2 }}>
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                background: '#FEF3C7',
-                                color: '#92400E',
-                                border: '1px solid #FCD34D',
-                                padding: '2px 8px',
-                                borderRadius: 6,
-                                fontWeight: 700,
-                                fontSize: 11.5,
-                                whiteSpace: 'nowrap',
-                              }}
-                            >
-                              👑 Pro
-                            </span>
+                          <div style={{ display: 'inline-flex', flexDirection: 'column', gap: 3 }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  background: '#FEF3C7',
+                                  color: '#92400E',
+                                  border: '1px solid #FCD34D',
+                                  padding: '2px 8px',
+                                  borderRadius: 6,
+                                  fontWeight: 700,
+                                  fontSize: 11.5,
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                👑 Pro
+                              </span>
+                              {isCoinRedeemed && (
+                                <span
+                                  title={coinSpent > 0 ? `Subscribed via ${coinSpent} Coins` : 'Subscribed via Coin Redeem'}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    background: '#F5F3FF',
+                                    color: '#6D28D9',
+                                    border: '1px solid #DDD6FE',
+                                    padding: '2px 6px',
+                                    borderRadius: 6,
+                                    fontWeight: 700,
+                                    fontSize: 10.5,
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  🪙 {coinSpent > 0 ? `${coinSpent} Coins` : 'Coin Redeem'}
+                                </span>
+                              )}
+                            </div>
                             {planName && (
                               <span style={{ fontSize: 10.5, color: '#D97706', fontWeight: 600 }}>
                                 {planName}
@@ -1463,6 +1543,8 @@ export default function SystemUsersPage() {
               {users.map((u, index) => {
                 const isDeleted = u.status === 'deleted' || u.status === false;
                 const isPro = !!(u.isPro || u.activeSubscription);
+                const isCoinRedeemed = isPro && !!(u.isCoinRedeemed || isCoinRedeemedSub(u.activeSubscription));
+                const coinSpent = Number(u.activeSubscription?.coin ?? 0);
                 const creditVal = Number(u.ai_credit ?? u.aiCredit ?? 0).toFixed(2);
                 const planName = u.activeSubscription?.planDetails?.name;
 
@@ -1513,7 +1595,7 @@ export default function SystemUsersPage() {
                           )}
                         </div>
                         <div style={{ minWidth: 0 }}>
-                          <div className="mc-mobile-card-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <div className="mc-mobile-card-title" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <span>#{((page - 1) * limit + index + 1)} {u.name || 'Unnamed'}</span>
                             {isPro && (
                               <span
@@ -1527,6 +1609,21 @@ export default function SystemUsersPage() {
                                 }}
                               >
                                 PRO
+                              </span>
+                            )}
+                            {isCoinRedeemed && (
+                              <span
+                                style={{
+                                  fontSize: 9,
+                                  fontWeight: 700,
+                                  color: '#6D28D9',
+                                  background: '#F5F3FF',
+                                  border: '1px solid #DDD6FE',
+                                  padding: '1px 5px',
+                                  borderRadius: 4,
+                                }}
+                              >
+                                🪙 REDEEMED
                               </span>
                             )}
                           </div>
@@ -1552,11 +1649,28 @@ export default function SystemUsersPage() {
                     <div className="mc-mobile-card-body">
                       <div className="mc-mobile-card-row">
                         <span className="mc-mobile-card-label">Plan:</span>
-                        <span className="mc-mobile-card-value">
+                        <span className="mc-mobile-card-value" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                           {isPro ? (
-                            <span style={{ fontWeight: 700, color: '#D97706' }}>
-                              👑 Pro {planName ? `• ${planName}` : ''}
-                            </span>
+                            <>
+                              <span style={{ fontWeight: 700, color: '#D97706' }}>
+                                👑 Pro {planName ? `• ${planName}` : ''}
+                              </span>
+                              {isCoinRedeemed && (
+                                <span
+                                  style={{
+                                    fontSize: 10,
+                                    fontWeight: 700,
+                                    color: '#6D28D9',
+                                    background: '#F5F3FF',
+                                    border: '1px solid #DDD6FE',
+                                    padding: '1px 6px',
+                                    borderRadius: 4,
+                                  }}
+                                >
+                                  🪙 {coinSpent > 0 ? `${coinSpent} Coins` : 'Coin Redeem'}
+                                </span>
+                              )}
+                            </>
                           ) : (
                             <span style={{ color: '#475569' }}>Free</span>
                           )}
@@ -1757,7 +1871,7 @@ export default function SystemUsersPage() {
                   }}
                 />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--mc-text-main)', marginBottom: 2, display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--mc-text-main)', marginBottom: 2, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span>{selectedUser.name || 'Unnamed User'}</span>
                     {(selectedUser.isPro || selectedUser.activeSubscription) && (
                       <span
@@ -1772,6 +1886,21 @@ export default function SystemUsersPage() {
                         }}
                       >
                         👑 PRO SUBSCRIBER
+                      </span>
+                    )}
+                    {(selectedUser.isCoinRedeemed || isCoinRedeemedSub(selectedUser.activeSubscription)) && (
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          color: '#6D28D9',
+                          background: '#F5F3FF',
+                          border: '1px solid #DDD6FE',
+                          padding: '2px 6px',
+                          borderRadius: 4,
+                        }}
+                      >
+                        🪙 COIN REDEEMED
                       </span>
                     )}
                   </div>
@@ -1796,52 +1925,94 @@ export default function SystemUsersPage() {
               </div>
 
               {/* Active Subscription Details (If Pro) */}
-              {(selectedUser.activeSubscription || selectedUser.isPro) && (
-                <div
-                  style={{
-                    padding: '14px 16px',
-                    borderRadius: 12,
-                    background: 'linear-gradient(135deg, #FEF3C7 0%, #FFFBEB 100%)',
-                    border: '1px solid #FCD34D',
-                    marginBottom: 16,
-                  }}
-                >
-                  <div style={{ fontSize: 12, fontWeight: 700, color: '#92400E', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-                    <Crown size={14} color="#D97706" />
-                    Active Google Play Subscription Details
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, fontSize: 12 }}>
-                    <div>
-                      <span style={{ color: '#92400E', fontWeight: 600 }}>Plan Name: </span>
-                      <span style={{ fontWeight: 700, color: '#78350F' }}>
-                        {selectedUser.activeSubscription?.planDetails?.name || 'Pro Plan'}
-                      </span>
+              {(selectedUser.activeSubscription || selectedUser.isPro) && (() => {
+                const modalCoinRedeemed = Boolean(
+                  selectedUser.isCoinRedeemed || isCoinRedeemedSub(selectedUser.activeSubscription),
+                );
+                const modalCoinSpent = Number(selectedUser.activeSubscription?.coin ?? 0);
+
+                return (
+                  <div
+                    style={{
+                      padding: '14px 16px',
+                      borderRadius: 12,
+                      background: modalCoinRedeemed
+                        ? 'linear-gradient(135deg, #F5F3FF 0%, #FFFBEB 100%)'
+                        : 'linear-gradient(135deg, #FEF3C7 0%, #FFFBEB 100%)',
+                      border: modalCoinRedeemed ? '1px solid #DDD6FE' : '1px solid #FCD34D',
+                      marginBottom: 16,
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: modalCoinRedeemed ? '#5B21B6' : '#92400E',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        marginBottom: 8,
+                      }}
+                    >
+                      {modalCoinRedeemed ? <Coins size={14} color="#6D28D9" /> : <Crown size={14} color="#D97706" />}
+                      {modalCoinRedeemed
+                        ? 'Active Coin-Redeemed Subscription Details'
+                        : 'Active Google Play Subscription Details'}
                     </div>
-                    <div>
-                      <span style={{ color: '#92400E', fontWeight: 600 }}>Expiry / Renewal: </span>
-                      <span style={{ fontWeight: 700, color: '#78350F' }}>
-                        {selectedUser.activeSubscription?.expiryTime
-                          ? new Date(selectedUser.activeSubscription.expiryTime).toLocaleDateString()
-                          : 'Active'}
-                      </span>
-                    </div>
-                    <div>
-                      <span style={{ color: '#92400E', fontWeight: 600 }}>Auto-Renewing: </span>
-                      <span style={{ fontWeight: 700, color: selectedUser.activeSubscription?.autoRenewing ? '#16A34A' : '#DC2626' }}>
-                        {selectedUser.activeSubscription?.autoRenewing ? 'Yes (Active)' : 'Cancelled / Expiring'}
-                      </span>
-                    </div>
-                    {selectedUser.activeSubscription?.orderId && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, fontSize: 12 }}>
                       <div>
-                        <span style={{ color: '#92400E', fontWeight: 600 }}>Order ID: </span>
-                        <span style={{ fontFamily: 'monospace', color: '#78350F' }}>
-                          {selectedUser.activeSubscription.orderId}
+                        <span style={{ color: '#92400E', fontWeight: 600 }}>Plan Name: </span>
+                        <span style={{ fontWeight: 700, color: '#78350F' }}>
+                          {selectedUser.activeSubscription?.planDetails?.name || 'Pro Plan'}
                         </span>
                       </div>
-                    )}
+                      <div>
+                        <span style={{ color: '#92400E', fontWeight: 600 }}>Source: </span>
+                        <span style={{ fontWeight: 700, color: modalCoinRedeemed ? '#6D28D9' : '#78350F' }}>
+                          {modalCoinRedeemed
+                            ? `🪙 Coin Redeem${modalCoinSpent > 0 ? ` (${modalCoinSpent} Coins)` : ''}`
+                            : 'Google Play'}
+                        </span>
+                      </div>
+                      <div>
+                        <span style={{ color: '#92400E', fontWeight: 600 }}>Expiry / Renewal: </span>
+                        <span style={{ fontWeight: 700, color: '#78350F' }}>
+                          {selectedUser.activeSubscription?.expiryTime
+                            ? new Date(selectedUser.activeSubscription.expiryTime).toLocaleDateString()
+                            : 'Active'}
+                        </span>
+                      </div>
+                      <div>
+                        <span style={{ color: '#92400E', fontWeight: 600 }}>Auto-Renewing: </span>
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            color: selectedUser.activeSubscription?.autoRenewing
+                              ? '#16A34A'
+                              : modalCoinRedeemed
+                              ? '#64748B'
+                              : '#DC2626',
+                          }}
+                        >
+                          {selectedUser.activeSubscription?.autoRenewing
+                            ? 'Yes (Active)'
+                            : modalCoinRedeemed
+                            ? 'No (Coin Redeem)'
+                            : 'Cancelled / Expiring'}
+                        </span>
+                      </div>
+                      {selectedUser.activeSubscription?.orderId && (
+                        <div>
+                          <span style={{ color: '#92400E', fontWeight: 600 }}>Order ID: </span>
+                          <span style={{ fontFamily: 'monospace', color: '#78350F' }}>
+                            {selectedUser.activeSubscription.orderId}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Key Highlights Grid */}
               <div
