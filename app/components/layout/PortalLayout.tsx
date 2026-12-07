@@ -284,7 +284,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
     { id: 'users', label: 'User Management', shortLabel: 'Users', icon: UserCheck },
     { id: 'services', label: 'Service Management', shortLabel: 'Services', icon: Layers },
     { id: 'subscription', label: 'Subscription Management', shortLabel: 'Subscription', icon: CreditCard },
-    { id: 'finance', label: 'Platform Finance', shortLabel: 'Finance', icon: Wallet },
+    { id: 'finance', label: 'Platform Finance', shortLabel: 'Finance', icon: Wallet, badge: 'New' },
     { id: 'marketing', label: 'Marketing', shortLabel: 'Marketing', icon: Megaphone, badge: 'New' },
     { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
   ];
