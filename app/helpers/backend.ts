@@ -307,3 +307,29 @@ export const getPushNotificationHistory = (data?: any) => get("/notifications/pu
 export const deletePushNotificationRecord = (id: string) => del(`/notifications/push-notifications/${id}`);
 export const deleteAllPushNotificationRecords = () => del("/notifications/push-notifications");
 export const getPushNotificationCountries = () => get("/notifications/countries");
+
+/* ---------------- Platform Finance ---------------- */
+export const getFinanceDashboard = (params?: any) => get("/finance/dashboard", params);
+export const getFinanceAudit = (params?: any) => get("/finance/audit", params);
+export const getFinAccounts = (params?: any) => get("/finance/accounts", params);
+export const createFinAccount = (data: any) => post("/finance/accounts", data);
+export const updateFinAccount = (id: string, data: any) => patch(`/finance/accounts/${id}`, data);
+export const setFinDefaultAccount = (id: string) => patch(`/finance/accounts/${id}/default`, {});
+export const getFinLedger = (params?: any) => get("/finance/ledger", params);
+export const createFinAdjustment = (data: any) => post("/finance/ledger/adjustment", data);
+export const createFinTransfer = (data: any) => post("/finance/ledger/transfer", data);
+export const reverseFinLedger = (id: string, data: any) => post(`/finance/ledger/${id}/reverse`, data);
+export const getFinCategories = (kind: "income" | "expense", params?: any) => get(`/finance/categories/${kind}`, params);
+export const createFinCategory = (kind: "income" | "expense", data: any) => post(`/finance/categories/${kind}`, data);
+export const updateFinCategory = (kind: "income" | "expense", id: string, data: any) => patch(`/finance/categories/${kind}/${id}`, data);
+export const deleteFinCategory = (kind: "income" | "expense", id: string) => del(`/finance/categories/${kind}/${id}`);
+export const getFinExpenses = (params?: any) => get("/finance/expenses", params);
+export const createFinExpense = (data: any) => post("/finance/expenses", data);
+export const updateFinExpense = (id: string, data: any) => patch(`/finance/expenses/${id}`, data);
+export const voidFinExpense = (id: string, data: any) => post(`/finance/expenses/${id}/void`, data);
+export const getFinIncome = (params?: any) => get("/finance/income", params);
+export const createFinIncome = (data: any) => post("/finance/income", data);
+export const updateFinIncome = (id: string, data: any) => patch(`/finance/income/${id}`, data);
+export const voidFinIncome = (id: string, data: any) => post(`/finance/income/${id}/void`, data);
+export const getFinPlayPreview = (params?: any) => get("/finance/sync/google-play/preview", params);
+export const runFinPlaySync = (data: any) => post("/finance/sync/google-play", data);

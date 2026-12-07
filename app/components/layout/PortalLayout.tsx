@@ -6,6 +6,7 @@ import { Overview } from '../../(dashboard)/mc-portal/page';
 import { UsersMainTab } from '../../(dashboard)/mc-portal/users/page';
 import { SettingsTab } from '../../(dashboard)/mc-portal/settings/SettingsTab';
 import { SubscriptionMainTab } from '../../(dashboard)/mc-portal/subscription/page';
+import { FinanceMainTab } from '../../(dashboard)/mc-portal/finance/views/FinanceMainTab';
 import { triggerHaptic } from '../../helpers/haptics';
 import {
   LayoutDashboard,
@@ -31,13 +32,19 @@ import {
   Send,
   Gift,
   History,
+  Landmark,
+  Wallet,
+  TrendingUp,
+  TrendingDown,
+  Tags,
+  ArrowLeftRight,
   type LucideIcon,
 } from 'lucide-react';
 
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 
 interface NavItemDef {
-  id: 'overview' | 'users' | 'services' | 'subscription' | 'marketing' | 'settings';
+  id: 'overview' | 'users' | 'services' | 'subscription' | 'finance' | 'marketing' | 'settings';
   label: string;
   shortLabel?: string;
   icon: LucideIcon;
@@ -46,7 +53,7 @@ interface NavItemDef {
 
 export interface PortalLayoutProps {
   children?: React.ReactNode;
-  initialTab?: 'overview' | 'beta-users' | 'users' | 'services' | 'subscription' | 'marketing' | 'settings';
+  initialTab?: 'overview' | 'beta-users' | 'users' | 'services' | 'subscription' | 'finance' | 'marketing' | 'settings';
   initialSubTab?: string;
 }
 
@@ -71,6 +78,39 @@ const SUBSCRIPTION_SUB_ITEMS: SubItemDef[] = [
   { id: 'history', label: 'History', icon: History },
 ];
 
+interface FinNode {
+  id?: string;
+  label: string;
+  icon: LucideIcon;
+  children?: { id: string; label: string }[];
+}
+
+const FINANCE_NAV: FinNode[] = [
+  { id: 'dashboard', label: 'Finance Dashboard', icon: LayoutDashboard },
+  { id: 'accounts', label: 'Platform Accounts', icon: Landmark },
+  {
+    label: 'Platform Income',
+    icon: TrendingUp,
+    children: [
+      { id: 'income', label: 'Income' },
+      { id: 'income-categories', label: 'Income Categories' },
+    ],
+  },
+  {
+    label: 'Platform Expenses',
+    icon: TrendingDown,
+    children: [
+      { id: 'expenses', label: 'Expenses' },
+      { id: 'expense-categories', label: 'Expense Categories' },
+    ],
+  },
+  { id: 'transactions', label: 'Transactions', icon: ArrowLeftRight },
+];
+
+const FINANCE_SUB_ITEMS: { id: string; label: string }[] = FINANCE_NAV.flatMap((n) =>
+  n.children ? n.children : [{ id: n.id as string, label: n.label }]
+);
+
 const MARKETING_SUB_ITEMS: SubItemDef[] = [
   { id: 'push-notification', label: 'Push Notification', icon: Send },
 ];
@@ -86,14 +126,15 @@ const SETTINGS_SUB_ITEMS: SubItemDef[] = [
 export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab, initialSubTab }) => {
   const { user, logout } = usePortalAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
-  const getTabFromUrl = (): NavItemDef['id'] => {
-    if (initialTab) {
+  const getTabFromUrl = (pathOverride?: string): NavItemDef['id'] => {
+    if (initialTab && !pathOverride) {
       if ((initialTab as any) === 'beta-users') return 'users';
       return initialTab as NavItemDef['id'];
     }
-    if (typeof window === 'undefined') return 'overview';
-    const path = window.location.pathname;
+    const path = pathOverride ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+    if (!path) return 'overview';
         if (
       path.startsWith('/mc-portal/marketing') ||
       path.startsWith('/dashboard/marketing')
@@ -107,6 +148,9 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
       path.startsWith('/dashboard/settings')
     ) {
       return 'settings';
+    }
+    if (path.startsWith('/mc-portal/finance') || path.startsWith('/dashboard/finance')) {
+      return 'finance';
     }
     if (
       path.startsWith('/mc-portal/subscription') ||
@@ -133,43 +177,50 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
     return 'overview';
   };
 
-  const getUsersSubTabFromUrl = (): string => {
-    if (typeof window === 'undefined') return 'system-users';
-    const path = window.location.pathname;
+  const getUsersSubTabFromUrl = (pathOverride?: string): string => {
+    const path = pathOverride ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+    if (!path) return 'system-users';
     if (path.includes('rewards')) return 'rewards';
     const match = path.match(/\/(mc-portal|dashboard)\/users\/([^/]+)/);
     if (match && match[2]) return match[2];
     return 'system-users';
   };
 
-  const getServicesSubTabFromUrl = (): string => {
-    if (typeof window === 'undefined') return 'category';
-    const path = window.location.pathname;
+  const getServicesSubTabFromUrl = (pathOverride?: string): string => {
+    const path = pathOverride ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+    if (!path) return 'category';
     const match = path.match(/\/(mc-portal|dashboard)\/services?\/([^/]+)/);
     if (match && match[2]) return match[2];
     return 'category';
   };
 
-  const getSubscriptionSubTabFromUrl = (): string => {
-    if (typeof window === 'undefined') return 'plan';
-    const path = window.location.pathname;
+  const getSubscriptionSubTabFromUrl = (pathOverride?: string): string => {
+    const path = pathOverride ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+    if (!path) return 'plan';
     const match = path.match(/\/(mc-portal|dashboard)\/subscription\/([^/]+)/);
     if (match && match[2]) return match[2];
     return 'plan';
   };
 
-  const getMarketingSubTabFromUrl = (): string => {
-    if (typeof window === 'undefined') return 'push-notification';
-    const path = window.location.pathname;
+  const getFinanceSubTabFromUrl = (pathOverride?: string): string => {
+    const path = pathOverride ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+    if (!path) return 'dashboard';
+    const match = path.match(/\/(mc-portal|dashboard)\/finance\/([^/]+)/);
+    return match && match[2] ? match[2] : 'dashboard';
+  };
+
+  const getMarketingSubTabFromUrl = (pathOverride?: string): string => {
+    const path = pathOverride ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+    if (!path) return 'push-notification';
     const match = path.match(/\/(mc-portal|dashboard)\/marketing\/([^/]+)/);
     if (match && match[2]) return match[2];
     return 'push-notification';
   };
 
-  const getSubTabFromUrl = (): string => {
-    if (initialSubTab) return initialSubTab;
-    if (typeof window === 'undefined') return 'general-settings';
-    const path = window.location.pathname;
+  const getSubTabFromUrl = (pathOverride?: string): string => {
+    if (initialSubTab && !pathOverride) return initialSubTab;
+    const path = pathOverride ?? (typeof window !== 'undefined' ? window.location.pathname : '');
+    if (!path) return 'general-settings';
     const match = path.match(/\/(mc-portal|dashboard)\/settings?\/([^/]+)/);
     if (match && match[2]) return match[2];
     return 'general-settings';
@@ -182,6 +233,9 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
   const [servicesOpen, setServicesOpen] = useState<boolean>(() => getTabFromUrl() === 'services');
   const [activeSubscriptionSubTab, setActiveSubscriptionSubTab] = useState<string>(() => getSubscriptionSubTabFromUrl());
   const [subscriptionOpen, setSubscriptionOpen] = useState<boolean>(() => getTabFromUrl() === 'subscription');
+  const [activeFinanceSubTab, setActiveFinanceSubTab] = useState<string>(() => getFinanceSubTabFromUrl());
+  const [finGroupsOpen, setFinGroupsOpen] = useState<Record<string, boolean>>({});
+  const [financeOpen, setFinanceOpen] = useState<boolean>(() => getTabFromUrl() === 'finance');
     const [activeMarketingSubTab, setActiveMarketingSubTab] = useState<string>(() => getMarketingSubTabFromUrl());
   const [marketingOpen, setMarketingOpen] = useState<boolean>(() => getTabFromUrl() === 'marketing');
   const [activeSubTab, setActiveSubTab] = useState<string>(() => getSubTabFromUrl());
@@ -196,6 +250,8 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
       const servicesSub = getServicesSubTabFromUrl();
       const subscriptionSub = getSubscriptionSubTabFromUrl();
       const marketingSub = getMarketingSubTabFromUrl();
+      setActiveFinanceSubTab(getFinanceSubTabFromUrl());
+      if (tab === 'finance') setFinanceOpen(true);
       const sub = getSubTabFromUrl();
       setActiveTab(tab);
       setActiveUsersSubTab(usersSub);
@@ -228,6 +284,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
     { id: 'users', label: 'User Management', shortLabel: 'Users', icon: UserCheck },
     { id: 'services', label: 'Service Management', shortLabel: 'Services', icon: Layers },
     { id: 'subscription', label: 'Subscription Management', shortLabel: 'Subscription', icon: CreditCard },
+    { id: 'finance', label: 'Platform Finance', shortLabel: 'Finance', icon: Wallet },
     { id: 'marketing', label: 'Marketing', shortLabel: 'Marketing', icon: Megaphone, badge: 'New' },
     { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
   ];
@@ -238,56 +295,67 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
     const basePrefix = isDashboardPath ? '/dashboard' : '/mc-portal';
 
     if (tabId === 'users') {
-      if (activeTab === 'users') {
+      if (effectiveTab === 'users') {
         setUsersOpen(!usersOpen);
       } else {
         setActiveTab('users');
         setUsersOpen(true);
-        router.push(`${basePrefix}/users/${activeUsersSubTab || 'system-users'}`);
+        router.push(`${basePrefix}/users/${effectiveUsersSubTab || 'system-users'}`);
       }
       return;
     }
 
     if (tabId === 'services') {
-      if (activeTab === 'services') {
+      if (effectiveTab === 'services') {
         setServicesOpen(!servicesOpen);
       } else {
         setActiveTab('services');
         setServicesOpen(true);
-        router.push(`${basePrefix}/services/${activeServicesSubTab || 'category'}`);
+        router.push(`${basePrefix}/services/${effectiveServicesSubTab || 'category'}`);
       }
       return;
     }
 
     if (tabId === 'subscription') {
-      if (activeTab === 'subscription') {
+      if (effectiveTab === 'subscription') {
         setSubscriptionOpen(!subscriptionOpen);
       } else {
         setActiveTab('subscription');
         setSubscriptionOpen(true);
-        router.push(`${basePrefix}/subscription/${activeSubscriptionSubTab || 'plan'}`);
+        router.push(`${basePrefix}/subscription/${effectiveSubscriptionSubTab || 'plan'}`);
       }
       return;
     }
 
-        if (tabId === 'marketing') {
-      if (activeTab === 'marketing') {
+    if (tabId === 'finance') {
+      if (effectiveTab === 'finance') {
+        setFinanceOpen(!financeOpen);
+      } else {
+        setActiveTab('finance');
+        setFinanceOpen(true);
+        router.push(`${basePrefix}/finance/${effectiveFinanceSubTab || 'dashboard'}`);
+      }
+      return;
+    }
+
+    if (tabId === 'marketing') {
+      if (effectiveTab === 'marketing') {
         setMarketingOpen(!marketingOpen);
       } else {
         setActiveTab('marketing');
         setMarketingOpen(true);
-        router.push(`${basePrefix}/marketing/${activeMarketingSubTab || 'push-notification'}`);
+        router.push(`${basePrefix}/marketing/${effectiveMarketingSubTab || 'push-notification'}`);
       }
       return;
     }
 
     if (tabId === 'settings') {
-      if (activeTab === 'settings') {
+      if (effectiveTab === 'settings') {
         setSettingsOpen(!settingsOpen);
       } else {
         setActiveTab('settings');
         setSettingsOpen(true);
-        router.push(`${basePrefix}/settings/${activeSubTab || 'general-settings'}`);
+        router.push(`${basePrefix}/settings/${effectiveSubTab || 'general-settings'}`);
       }
       return;
     }
@@ -334,6 +402,88 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
     router.push(`${basePrefix}/${subId}`);
   };
 
+  const renderFinanceTree = (mobile: boolean) =>
+    FINANCE_NAV.map((node) => {
+      const NodeIcon = node.icon;
+      if (!node.children) {
+        const active = effectiveTab === 'finance' && effectiveFinanceSubTab === node.id;
+        return (
+          <button
+            key={node.id}
+            type="button"
+            onClick={() => handleFinanceSubTabSelect(node.id as string)}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10,
+              padding: mobile ? '10px 14px' : '8px 12px', borderRadius: 6, border: 'none',
+              background: active ? 'rgba(109,61,245,0.08)' : 'transparent',
+              color: active ? 'var(--mc-brand-purple)' : 'var(--mc-text-muted)',
+              fontWeight: active ? 600 : 500, fontSize: mobile ? 13 : 12.5,
+              cursor: 'pointer', textAlign: 'left',
+            }}
+          >
+            <NodeIcon size={mobile ? 15 : 14} style={{ flexShrink: 0 }} />
+            <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{node.label}</span>
+          </button>
+        );
+      }
+      const hasActive = effectiveTab === 'finance' && node.children.some((c) => c.id === effectiveFinanceSubTab);
+      const open = finGroupsOpen[node.label] ?? hasActive;
+      return (
+        <div key={node.label} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <button
+            type="button"
+            onClick={() => setFinGroupsOpen((g) => ({ ...g, [node.label]: !open }))}
+            aria-expanded={open}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10,
+              padding: mobile ? '10px 14px' : '8px 12px', borderRadius: 6, border: 'none',
+              background: 'transparent', color: hasActive ? 'var(--mc-brand-purple)' : 'var(--mc-text-muted)',
+              fontWeight: 600, fontSize: mobile ? 13 : 12.5, cursor: 'pointer', textAlign: 'left',
+            }}
+          >
+            <NodeIcon size={mobile ? 15 : 14} style={{ flexShrink: 0 }} />
+            <span style={{ flex: 1, whiteSpace: 'nowrap' }}>{node.label}</span>
+            <ChevronDown size={14} style={{ transition: 'transform .2s', transform: open ? 'rotate(180deg)' : 'none' }} />
+          </button>
+          {open && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 1, paddingLeft: 14 }}>
+              {node.children.map((c) => {
+                const active = effectiveTab === 'finance' && effectiveFinanceSubTab === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleFinanceSubTabSelect(c.id)}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: 10,
+                      padding: mobile ? '9px 14px' : '7px 12px', borderRadius: 6, border: 'none',
+                      background: active ? 'rgba(109,61,245,0.08)' : 'transparent',
+                      color: active ? 'var(--mc-brand-purple)' : 'var(--mc-text-muted)',
+                      fontWeight: active ? 600 : 500, fontSize: mobile ? 13 : 12.5,
+                      cursor: 'pointer', textAlign: 'left',
+                    }}
+                  >
+                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor', flexShrink: 0, opacity: active ? 1 : 0.55 }} />
+                    <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      );
+    });
+
+  const handleFinanceSubTabSelect = (subId: string) => {
+    triggerHaptic('selection');
+    setActiveTab('finance');
+    setActiveFinanceSubTab(subId);
+    setFinanceOpen(true);
+    setIsDrawerOpen(false);
+    const isDashboardPath = typeof window !== 'undefined' && window.location.pathname.startsWith('/dashboard');
+    router.push(`${isDashboardPath ? '/dashboard/finance' : '/mc-portal/finance'}/${subId}`);
+  };
+
   const handleMarketingSubTabSelect = (subId: string) => {
     triggerHaptic('selection');
     setActiveTab('marketing');
@@ -361,31 +511,43 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
     setIsDrawerOpen((prev) => !prev);
   };
 
-  const currentTabDef = navItems.find((n) => n.id === activeTab) || navItems[0];
+  const effectiveTab = children && pathname ? getTabFromUrl(pathname) : activeTab;
+  const effectiveUsersSubTab = children && pathname ? getUsersSubTabFromUrl(pathname) : activeUsersSubTab;
+  const effectiveServicesSubTab = children && pathname ? getServicesSubTabFromUrl(pathname) : activeServicesSubTab;
+  const effectiveSubscriptionSubTab = children && pathname ? getSubscriptionSubTabFromUrl(pathname) : activeSubscriptionSubTab;
+  const effectiveFinanceSubTab = children && pathname ? getFinanceSubTabFromUrl(pathname) : activeFinanceSubTab;
+  const effectiveMarketingSubTab = children && pathname ? getMarketingSubTabFromUrl(pathname) : activeMarketingSubTab;
+  const effectiveSubTab = children && pathname ? getSubTabFromUrl(pathname) : activeSubTab;
+
+  const currentTabDef = navItems.find((n) => n.id === effectiveTab) || navItems[0];
   const TabIcon = currentTabDef.icon;
   const userInitial = (user?.name || user?.email || 'A')[0].toUpperCase();
 
-  const isMoreActive = activeTab === 'services' || activeTab === 'subscription' || activeTab === 'marketing' || isDrawerOpen;
+  const isMoreActive = effectiveTab === 'services' || effectiveTab === 'subscription' || effectiveTab === 'finance' || effectiveTab === 'marketing' || isDrawerOpen;
 
   const getMobilePillLabel = () => {
-    if (activeTab === 'settings') {
-      const found = SETTINGS_SUB_ITEMS.find((s) => s.id === activeSubTab);
+    if (effectiveTab === 'settings') {
+      const found = SETTINGS_SUB_ITEMS.find((s) => s.id === effectiveSubTab);
       return found ? `${currentTabDef.shortLabel} · ${found.label}` : currentTabDef.shortLabel;
     }
-    if (activeTab === 'users') {
-      const found = USERS_SUB_ITEMS.find((s) => s.id === activeUsersSubTab);
+    if (effectiveTab === 'users') {
+      const found = USERS_SUB_ITEMS.find((s) => s.id === effectiveUsersSubTab);
       return found ? `${currentTabDef.shortLabel} · ${found.label}` : currentTabDef.shortLabel;
     }
-    if (activeTab === 'subscription') {
-      const found = SUBSCRIPTION_SUB_ITEMS.find((s) => s.id === activeSubscriptionSubTab);
+    if (effectiveTab === 'subscription') {
+      const found = SUBSCRIPTION_SUB_ITEMS.find((s) => s.id === effectiveSubscriptionSubTab);
       return found ? `${currentTabDef.shortLabel} · ${found.label}` : currentTabDef.shortLabel;
     }
-    if (activeTab === 'services') {
-      const found = SERVICES_SUB_ITEMS.find((s) => s.id === activeServicesSubTab);
+    if (effectiveTab === 'finance') {
+      const found = FINANCE_SUB_ITEMS.find((s) => s.id === effectiveFinanceSubTab);
       return found ? `${currentTabDef.shortLabel} · ${found.label}` : currentTabDef.shortLabel;
     }
-    if (activeTab === 'marketing') {
-      const found = MARKETING_SUB_ITEMS.find((s) => s.id === activeMarketingSubTab);
+    if (effectiveTab === 'services') {
+      const found = SERVICES_SUB_ITEMS.find((s) => s.id === effectiveServicesSubTab);
+      return found ? `${currentTabDef.shortLabel} · ${found.label}` : currentTabDef.shortLabel;
+    }
+    if (effectiveTab === 'marketing') {
+      const found = MARKETING_SUB_ITEMS.find((s) => s.id === effectiveMarketingSubTab);
       return found ? `${currentTabDef.shortLabel} · ${found.label}` : currentTabDef.shortLabel;
     }
     return currentTabDef.shortLabel || currentTabDef.label;
@@ -447,14 +609,15 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
         <nav className="mc-sidebar-nav">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = activeTab === item.id;
+            const isActive = effectiveTab === item.id;
             const isSettings = item.id === 'settings';
             const isUsers = item.id === 'users';
             const isServices = item.id === 'services';
             const isSubscription = item.id === 'subscription';
+            const isFinance = item.id === 'finance';
                         const isMarketing = item.id === 'marketing';
-            const isExpandable = isSettings || isUsers || isServices || isSubscription || isMarketing;
-            const isExpanded = isSettings ? settingsOpen : isUsers ? usersOpen : isServices ? servicesOpen : isSubscription ? subscriptionOpen : isMarketing ? marketingOpen : false;
+            const isExpandable = isSettings || isUsers || isServices || isSubscription || isFinance || isMarketing;
+            const isExpanded = isSettings ? settingsOpen : isUsers ? usersOpen : isServices ? servicesOpen : isSubscription ? subscriptionOpen : isFinance ? financeOpen : isMarketing ? marketingOpen : false;
 
             return (
               <div key={item.id} style={{ display: 'flex', flexDirection: 'column' }}>
@@ -503,7 +666,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                   >
                     {USERS_SUB_ITEMS.map((sub) => {
                       const SubIcon = sub.icon;
-                      const isSubActive = activeTab === 'users' && activeUsersSubTab === sub.id;
+                      const isSubActive = effectiveTab === 'users' && effectiveUsersSubTab === sub.id;
 
                       return (
                         <button
@@ -568,7 +731,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                   >
                     {SERVICES_SUB_ITEMS.map((sub) => {
                       const SubIcon = sub.icon;
-                      const isSubActive = activeTab === 'services' && activeServicesSubTab === sub.id;
+                      const isSubActive = effectiveTab === 'services' && effectiveServicesSubTab === sub.id;
 
                       return (
                         <button
@@ -619,7 +782,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                   >
                     {SUBSCRIPTION_SUB_ITEMS.map((sub) => {
                       const SubIcon = sub.icon;
-                      const isSubActive = activeTab === 'subscription' && activeSubscriptionSubTab === sub.id;
+                      const isSubActive = effectiveTab === 'subscription' && effectiveSubscriptionSubTab === sub.id;
 
                       return (
                         <button
@@ -654,6 +817,27 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                 )}
 
                 
+                {/* Expandable Finance Sub-menu (Desktop) */}
+                {isFinance && !collapsed && financeOpen && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 2,
+                      paddingLeft: 28,
+                      paddingTop: 4,
+                      paddingBottom: 4,
+                      marginLeft: 14,
+                      borderLeft: '1.5px solid var(--mc-border)',
+                      marginTop: 2,
+                    }}
+                  >
+                    {renderFinanceTree(false)}
+                  </div>
+                )}
+
+                
+
                 {/* Expandable Marketing Sub-menu (Desktop) */}
                 {isMarketing && !collapsed && marketingOpen && (
                   <div
@@ -671,7 +855,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                   >
                     {MARKETING_SUB_ITEMS.map((sub) => {
                       const SubIcon = sub.icon;
-                      const isSubActive = activeTab === 'marketing' && activeMarketingSubTab === sub.id;
+                      const isSubActive = effectiveTab === 'marketing' && effectiveMarketingSubTab === sub.id;
 
                       return (
                         <button
@@ -722,7 +906,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                   >
                     {SETTINGS_SUB_ITEMS.map((sub) => {
                       const SubIcon = sub.icon;
-                      const isSubActive = activeTab === 'settings' && activeSubTab === sub.id;
+                      const isSubActive = effectiveTab === 'settings' && effectiveSubTab === sub.id;
 
                       return (
                         <button
@@ -873,14 +1057,15 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
           <nav className="mc-drawer-nav">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive = activeTab === item.id;
+              const isActive = effectiveTab === item.id;
               const isSettings = item.id === 'settings';
               const isUsers = item.id === 'users';
               const isServices = item.id === 'services';
               const isSubscription = item.id === 'subscription';
+            const isFinance = item.id === 'finance';
               const isMarketing = item.id === 'marketing';
-              const isExpandable = isSettings || isUsers || isServices || isSubscription || isMarketing;
-              const isExpanded = isSettings ? settingsOpen : isUsers ? usersOpen : isServices ? servicesOpen : isSubscription ? subscriptionOpen : isMarketing ? marketingOpen : false;
+              const isExpandable = isSettings || isUsers || isServices || isSubscription || isFinance || isMarketing;
+              const isExpanded = isSettings ? settingsOpen : isUsers ? usersOpen : isServices ? servicesOpen : isSubscription ? subscriptionOpen : isFinance ? financeOpen : isMarketing ? marketingOpen : false;
 
               return (
                 <div key={item.id} style={{ display: 'flex', flexDirection: 'column' }}>
@@ -919,7 +1104,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                     >
                       {USERS_SUB_ITEMS.map((sub) => {
                         const SubIcon = sub.icon;
-                        const isSubActive = activeTab === 'users' && activeUsersSubTab === sub.id;
+                        const isSubActive = effectiveTab === 'users' && effectiveUsersSubTab === sub.id;
 
                         return (
                           <button
@@ -979,7 +1164,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                     >
                       {SERVICES_SUB_ITEMS.map((sub) => {
                         const SubIcon = sub.icon;
-                        const isSubActive = activeTab === 'services' && activeServicesSubTab === sub.id;
+                        const isSubActive = effectiveTab === 'services' && effectiveServicesSubTab === sub.id;
 
                         return (
                           <button
@@ -1025,7 +1210,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                     >
                       {SUBSCRIPTION_SUB_ITEMS.map((sub) => {
                         const SubIcon = sub.icon;
-                        const isSubActive = activeTab === 'subscription' && activeSubscriptionSubTab === sub.id;
+                        const isSubActive = effectiveTab === 'subscription' && effectiveSubscriptionSubTab === sub.id;
 
                         return (
                           <button
@@ -1056,6 +1241,26 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                   )}
 
                   
+                  {/* Expandable Finance Sub-menu (Mobile Drawer) */}
+                  {isFinance && financeOpen && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 2,
+                        paddingLeft: 36,
+                        paddingTop: 4,
+                        paddingBottom: 4,
+                        marginLeft: 18,
+                        borderLeft: '1.5px solid var(--mc-border)',
+                      }}
+                    >
+                      {renderFinanceTree(true)}
+                    </div>
+                  )}
+
+                  
+
                   {/* Expandable Marketing Sub-menu (Mobile Drawer) */}
                   {isMarketing && marketingOpen && (
                     <div
@@ -1072,7 +1277,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                     >
                       {MARKETING_SUB_ITEMS.map((sub) => {
                         const SubIcon = sub.icon;
-                        const isSubActive = activeTab === 'marketing' && activeMarketingSubTab === sub.id;
+                        const isSubActive = effectiveTab === 'marketing' && effectiveMarketingSubTab === sub.id;
 
                         return (
                           <button
@@ -1118,7 +1323,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                     >
                       {SETTINGS_SUB_ITEMS.map((sub) => {
                         const SubIcon = sub.icon;
-                        const isSubActive = activeTab === 'settings' && activeSubTab === sub.id;
+                        const isSubActive = effectiveTab === 'settings' && effectiveSubTab === sub.id;
 
                         return (
                           <button
@@ -1255,6 +1460,12 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
                   onSubTabChange={(sub) => handleSubscriptionSubTabSelect(sub)}
                 />
               )}
+              {activeTab === 'finance' && (
+                <FinanceMainTab
+                  subTab={activeFinanceSubTab}
+                  onSubTabChange={(sub) => handleFinanceSubTabSelect(sub)}
+                />
+              )}
               {activeTab === 'settings' && (
                 <SettingsTab
                   subTab={activeSubTab}
@@ -1268,7 +1479,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
         {/* NATIVE MOBILE BOTTOM NAVIGATION (< 768px) */}
         <nav className="mc-bottom-nav">
           <button
-            className={`mc-bottom-nav-item ${activeTab === 'overview' ? 'active' : ''}`}
+            className={`mc-bottom-nav-item ${effectiveTab === 'overview' ? 'active' : ''}`}
             onClick={() => handleTabSelect('overview')}
             aria-label="Overview tab"
           >
@@ -1279,13 +1490,13 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
           </button>
 
           <button
-            className={`mc-bottom-nav-item ${activeTab === 'users' ? 'active' : ''}`}
+            className={`mc-bottom-nav-item ${effectiveTab === 'users' ? 'active' : ''}`}
             onClick={() => handleTabSelect('users')}
             aria-label="Users tab"
           >
             <div className="mc-bottom-nav-icon-wrap">
               <UserCheck size={19} />
-              {activeTab === 'users' && (
+              {effectiveTab === 'users' && (
                 <span className="mc-bottom-badge-dot" style={{ background: 'var(--mc-brand-purple)' }} />
               )}
             </div>
@@ -1293,13 +1504,27 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ children, initialTab
           </button>
 
           <button
-            className={`mc-bottom-nav-item ${activeTab === 'settings' ? 'active' : ''}`}
+            className={`mc-bottom-nav-item ${effectiveTab === 'finance' ? 'active' : ''}`}
+            onClick={() => handleTabSelect('finance')}
+            aria-label="Finance tab"
+          >
+            <div className="mc-bottom-nav-icon-wrap">
+              <Wallet size={19} />
+              {effectiveTab === 'finance' && (
+                <span className="mc-bottom-badge-dot" style={{ background: 'var(--mc-brand-purple)' }} />
+              )}
+            </div>
+            <span className="mc-bottom-nav-label">Finance</span>
+          </button>
+
+          <button
+            className={`mc-bottom-nav-item ${effectiveTab === 'settings' ? 'active' : ''}`}
             onClick={() => handleTabSelect('settings')}
             aria-label="Settings tab"
           >
             <div className="mc-bottom-nav-icon-wrap">
               <Settings size={19} />
-              {activeTab === 'settings' && (
+              {effectiveTab === 'settings' && (
                 <span className="mc-bottom-badge-dot" style={{ background: 'var(--mc-brand-purple)' }} />
               )}
             </div>
