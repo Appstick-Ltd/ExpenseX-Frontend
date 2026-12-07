@@ -26,6 +26,7 @@ import {
   RotateCcw,
   Check,
 } from 'lucide-react';
+import UserActivityPanel from './UserActivityPanel';
 import { ShimmerTableRows, ShimmerMobileCardList } from '../../../../components/common/Shimmer';
 import { showSuccessAlert, showErrorToast } from '../../../../helpers/notification';
 
@@ -1908,7 +1909,7 @@ export default function SystemUsersPage() {
         <div className="mc-modal-overlay" onClick={() => setSelectedUser(null)}>
           <div
             className="mc-modal-card"
-            style={{ maxWidth: 640, width: '92%' }}
+            style={{ maxWidth: 760, width: '92%' }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mc-modal-header">
@@ -2331,6 +2332,7 @@ export default function SystemUsersPage() {
                   </div>
                 </div>
               </div>
+              <UserActivityPanel userId={selectedUser._id} />
             </div>
 
             <div className="mc-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>

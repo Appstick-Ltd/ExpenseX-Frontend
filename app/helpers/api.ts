@@ -34,18 +34,53 @@ axiosApi.interceptors.request.use((config) => {
   return config;
 });
 
+const clearSessionAndRedirect = () => {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem("isLogged");
+  localStorage.removeItem("expensex_superadmin_token");
+  localStorage.removeItem("expensex_superadmin_user");
+  localStorage.removeItem("expensex_superadmin_refresh");
+  if (window.location.pathname !== "/signin" && window.location.pathname !== "/login" && window.location.pathname !== "/mc-portal/auth") {
+    window.location.href = "/mc-portal";
+  }
+};
+
+// One shared in-flight refresh so parallel 401s don't each hit the endpoint.
+let refreshing: Promise<string | null> | null = null;
+const refreshAccessToken = (): Promise<string | null> => {
+  if (refreshing) return refreshing;
+  const rt = typeof window !== "undefined" ? localStorage.getItem("expensex_superadmin_refresh") : null;
+  if (!rt) return Promise.resolve(null);
+  refreshing = axios
+    .post(API_URL + "auth/refresh-token", { refreshToken: rt }, { validateStatus: () => true })
+    .then((r) => {
+      const t = r.data?.data?.accessToken;
+      if (t) localStorage.setItem("expensex_superadmin_token", t);
+      return t || null;
+    })
+    .catch(() => null)
+    .finally(() => { refreshing = null; });
+  return refreshing;
+};
+
 axiosApi.interceptors.response.use(
-  (response) => {
+  async (response) => {
     if (response.status === 401 || response.status === 403) {
       const msg = response.data?.msg?.toLowerCase() || response.data?.message?.toLowerCase() || "";
       if (msg.includes("suspended") || msg.includes("unauthorized") || msg.includes("invalid token") || msg.includes("jwt expired")) {
         if (typeof window !== "undefined") {
-          localStorage.removeItem("isLogged");
-          localStorage.removeItem("expensex_superadmin_token");
-          localStorage.removeItem("expensex_superadmin_user");
-          if (window.location.pathname !== "/signin" && window.location.pathname !== "/login" && window.location.pathname !== "/mc-portal/auth") {
-            window.location.href = "/mc-portal";
+          const cfg: any = response.config;
+          const isAuthCall = String(cfg?.url || "").includes("auth/");
+          if (!cfg?._retried && !isAuthCall && !msg.includes("suspended")) {
+            const fresh = await refreshAccessToken();
+            if (fresh) {
+              cfg._retried = true;
+              cfg.headers = cfg.headers ?? {};
+              cfg.headers.Authorization = `Bearer ${fresh}`;
+              return axiosApi.request(cfg);
+            }
           }
+          clearSessionAndRedirect();
         }
       }
     }
@@ -156,4 +191,5 @@ export const clearAdminSession = (): void => {
   localStorage.removeItem("expensex_superadmin_token");
   localStorage.removeItem("expensex_superadmin_user");
   localStorage.removeItem("isLogged");
+  localStorage.removeItem("expensex_superadmin_refresh");
 };

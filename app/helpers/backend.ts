@@ -41,6 +41,7 @@ export const adminLogin = async (identifierOrData: any, pass?: string) => {
   const body = {
     identifier: identifier ? String(identifier).trim() : '',
     password: password ?? '',
+    rememberMe: true, // 30-day refresh token so the admin session can renew silently
   };
 
   const res: any = await post('/auth/login', body);
@@ -71,6 +72,7 @@ export const adminLogin = async (identifierOrData: any, pass?: string) => {
   }
 
   if (token) setAdminToken(token, user);
+  if (res?.data?.refreshToken) localStorage.setItem('expensex_superadmin_refresh', res.data.refreshToken);
   return res;
 };
 
