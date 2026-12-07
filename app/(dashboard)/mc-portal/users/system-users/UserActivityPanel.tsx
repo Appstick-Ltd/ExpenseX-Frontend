@@ -13,6 +13,7 @@ const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
   { key: 'ai-usage', label: 'AI Usage', icon: <Zap size={15} /> },
 ];
 const LIMIT = 20;
+const CHAT_LIMIT = 100;
 
 const C = {
   primary: '#4F46E5', primarySoft: '#EEF2FF', border: '#E5E7EB', muted: '#6B7280', text: '#111827',
@@ -52,7 +53,7 @@ export default function UserActivityPanel({ userId }: { userId: string }) {
     let cancelled = false;
     setLoading(true);
     setError('');
-    get(`/users/${userId}/activity/${tab}`, { page, limit: LIMIT })
+    get(`/users/${userId}/activity/${tab}`, { page, limit: tab === 'chats' ? CHAT_LIMIT : LIMIT })
       .then((res: any) => {
         if (cancelled) return;
         if (res?.success === false) { setError(res?.message || 'Failed to load'); setItems([]); return; }
@@ -64,7 +65,7 @@ export default function UserActivityPanel({ userId }: { userId: string }) {
     return () => { cancelled = true; };
   }, [userId, tab, page]);
 
-  const totalPages = Math.max(Math.ceil((meta.total || 0) / LIMIT), 1);
+  const totalPages = Math.max(Math.ceil((meta.total || 0) / (tab === 'chats' ? CHAT_LIMIT : LIMIT)), 1);
 
   const renderTransaction = (t: any) => {
     const expense = t.mode === 'expense';
@@ -112,18 +113,31 @@ export default function UserActivityPanel({ userId }: { userId: string }) {
   };
 
   const renderChats = () => {
-    let last = '';
-    return items.map((m) => {
-      const mine = m.sender === 'user';
+    // Frontend-only: newest on top. Items arrive oldest-first.
+    // Each user input stays paired with its AI output; pairs are listed newest first.
+    const pairs: any[][] = [];
+    items.forEach((m) => {
+      if (m.sender === 'user' || pairs.length === 0) pairs.push([m]);
+      else pairs[pairs.length - 1].push(m);
+    });
+    const visible = pairs.reverse();
+    const dayCount: Record<string, number> = {};
+    visible.forEach((p) => p.forEach((m) => { const k = dayKey(m.createdAt); dayCount[k] = (dayCount[k] || 0) + 1; }));
+    let lastDay = '';
+    const ordered = visible.flat().map((m) => {
       const k = dayKey(m.createdAt);
-      const divider = k !== last;
-      last = k;
+      const divider = k !== lastDay;
+      lastDay = k;
+      return { m, divider, count: dayCount[k] };
+    });
+    return ordered.map(({ m, divider, count }) => {
+      const mine = m.sender === 'user';
       const intent = !mine && typeof m.metadata?.intent === 'string' ? m.metadata.intent : null;
       return (
         <React.Fragment key={m._id}>
           {divider && (
             <div style={{ textAlign: 'center', margin: '8px 0 2px' }}>
-              <span style={{ fontSize: 11, color: C.muted, background: '#F3F4F6', padding: '3px 12px', borderRadius: 999, fontWeight: 600 }}>{dayLabel(m.createdAt)}</span>
+              <span style={{ fontSize: 11, color: C.muted, background: '#F3F4F6', padding: '3px 12px', borderRadius: 999, fontWeight: 600 }}>{dayLabel(m.createdAt)} · {count} msg</span>
             </div>
           )}
           <div style={{ display: 'flex', flexDirection: mine ? 'row-reverse' : 'row', gap: 10, alignItems: 'flex-start' }}>
