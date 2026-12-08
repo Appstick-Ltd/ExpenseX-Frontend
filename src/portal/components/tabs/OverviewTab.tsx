@@ -7,14 +7,42 @@ import {
   Zap,
   ChevronDown,
   RefreshCw,
+  Sparkles,
+  Layers,
 } from 'lucide-react';
-import { getAdminOverview, getStoredAdminUser, getSubscriptionHistory, getUsers } from '../../services/portalApi';
+import { getAdminOverview, getCreditPurchaseHistory, getStoredAdminUser, getSubscriptionHistory, getUsers } from '../../services/portalApi';
 import { get } from '../../../../app/helpers/api';
 import { useRouter } from 'next/navigation';
 
 interface OverviewTabProps {
   onNavigateTab: (tabId: string) => void;
 }
+
+// Small Subscription / Credit pill for transaction rows (matches subscription history page)
+const TxTypeBadge: React.FC<{ tx: any }> = ({ tx }) => {
+  const credit = tx?.kind === 'credit';
+  const Icon = credit ? Sparkles : Layers;
+  return (
+    <span
+      title={tx?.type || (credit ? 'AI Credits' : 'Subscription')}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 3,
+        padding: '1px 6px',
+        borderRadius: 5,
+        fontSize: 10,
+        fontWeight: 700,
+        whiteSpace: 'nowrap',
+        background: credit ? '#FFFBEB' : '#EFF6FF',
+        color: credit ? '#B45309' : '#1D4ED8',
+      }}
+    >
+      <Icon size={10} />
+      {credit ? 'Credit' : 'Subscription'}
+    </span>
+  );
+};
 
 // Sparkline Mini Bar component
 const MiniBarSparkline: React.FC<{ heights?: number[]; color: string }> = ({ heights = [35, 45, 60, 50, 75, 90], color }) => (
@@ -87,10 +115,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
 
     try {
       // 1. Fetch admin overview, subscription history & total registered users in parallel
-      const [resOverview, resHistory, resUsers] = await Promise.allSettled([
+      const [resOverview, resHistory, resUsers, resCredits] = await Promise.allSettled([
         getAdminOverview(period).catch(() => get('/dashboards/admin/overview', { period })),
         getSubscriptionHistory({ limit: 300 }).catch(() => ({ data: [] })),
         getUsers({ limit: 1 }).catch(() => null),
+        getCreditPurchaseHistory({ limit: 50 }).catch(() => ({ data: [] })),
       ]);
 
       let overviewData: any = null;
@@ -99,19 +128,29 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
         overviewData = val?.data || (val?.success ? val : null);
       }
 
-      let subItems: any[] = [];
-      if (resHistory.status === 'fulfilled') {
-        const hVal: any = resHistory.value;
-        const payload = hVal?.data !== undefined ? hVal.data : hVal;
-        if (Array.isArray(payload)) {
-          subItems = payload;
-        } else if (payload && typeof payload === 'object') {
-          if (Array.isArray(payload.data)) subItems = payload.data;
-          else if (Array.isArray(payload.items)) subItems = payload.items;
-          else if (Array.isArray(payload.docs)) subItems = payload.docs;
+      const extractList = (res: PromiseSettledResult<any>): any[] => {
+        if (res.status !== 'fulfilled') return [];
+        const val: any = res.value;
+        const payload = val?.data !== undefined ? val.data : val;
+        if (Array.isArray(payload)) return payload;
+        if (payload && typeof payload === 'object') {
+          if (Array.isArray(payload.data)) return payload.data;
+          if (Array.isArray(payload.items)) return payload.items;
+          if (Array.isArray(payload.docs)) return payload.docs;
         }
-      }
+        return [];
+      };
+
+      const subItems: any[] = extractList(resHistory);
       setRawSubs(subItems);
+
+      // Credit purchases are linked to their Payment via `payment`, so map payment id -> credits
+      const creditItems: any[] = extractList(resCredits);
+      const creditByPaymentId = new Map<string, any>();
+      creditItems.forEach((c: any) => {
+        const pid = typeof c.payment === 'object' ? c.payment?._id : c.payment;
+        if (pid) creditByPaymentId.set(String(pid), c);
+      });
 
       // 2. Genuine Multi-Currency to USD Calculation (Google Finance live benchmarks)
       const now = new Date();
@@ -206,9 +245,23 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
         overviewData.kpi.totalRevenueSparkline = rawVals.map((v) => Math.max(20, Math.min(100, Math.round((v / maxR) * 100))));
       }
 
-      // Also ensure recentTransactions show genuine paid subscriptions
-      if (subItems.length > 0 && (!overviewData.recentTransactions || overviewData.recentTransactions.length === 0 || isBogusBackendRevenue)) {
-        overviewData.recentTransactions = subItems.slice(0, 5).map((s: any, idx: number) => {
+      const creditLabel = (c: any) => {
+        const n = Number(c?.creditsAdded || 0);
+        return n > 0 ? `${n.toLocaleString()} AI Credits` : 'AI Credits';
+      };
+
+      // Also ensure recentTransactions show genuine paid subscriptions & credit purchases
+      const fallbackItems = [
+        ...subItems.map((s: any) => ({ ...s, __kind: 'subscription' })),
+        ...creditItems.map((c: any) => ({ ...c, __kind: 'credit' })),
+      ].sort(
+        (a: any, b: any) =>
+          new Date(b.purchaseTime || b.createdAt || 0).getTime() -
+          new Date(a.purchaseTime || a.createdAt || 0).getTime()
+      );
+      if (fallbackItems.length > 0 && (!overviewData.recentTransactions || overviewData.recentTransactions.length === 0 || isBogusBackendRevenue)) {
+        overviewData.recentTransactions = fallbackItems.slice(0, 5).map((s: any, idx: number) => {
+          const isCredit = s.__kind === 'credit';
           const u = typeof s.user === 'object' ? s.user : null;
           const email = u?.email || 'customer@example.com';
           const avatar = u?.image || '';
@@ -233,12 +286,21 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
             id: s._id?.toString() || 's' + (idx + 1),
             email,
             avatar,
-            type,
-            typeIcon: 'crown',
+            type: isCredit ? creditLabel(s) : type,
+            typeIcon: isCredit ? 'coin' : 'crown',
+            kind: isCredit ? 'credit' : 'subscription',
             amount: formattedAmt,
             date: dateStr,
             status: 'Paid',
           };
+        });
+      } else if (Array.isArray(overviewData.recentTransactions)) {
+        // Backend rows are Payment docs; a matching CreditPurchase.payment means it was a credit buy
+        overviewData.recentTransactions = overviewData.recentTransactions.map((tx: any) => {
+          const credit = creditByPaymentId.get(String(tx.id));
+          return credit
+            ? { ...tx, kind: 'credit', type: creditLabel(credit) }
+            : { ...tx, kind: tx.kind || 'subscription' };
         });
       }
 
@@ -1440,7 +1502,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
                         </div>
                       </td>
                       <td style={{ padding: '10px 6px', fontWeight: 700, color: '#0F172A', whiteSpace: 'nowrap' }}>
-                        {tx.amount}
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
+                          {tx.amount}
+                          <TxTypeBadge tx={tx} />
+                        </div>
                       </td>
                       <td style={{ padding: '10px 6px', color: '#64748B', whiteSpace: 'nowrap' }}>
                         {tx.date}
@@ -1519,6 +1584,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
                       </span>
                     </div>
                     <div className="mc-mobile-card-body">
+                      <div className="mc-mobile-card-row">
+                        <span className="mc-mobile-card-label">Type:</span>
+                        <TxTypeBadge tx={tx} />
+                      </div>
                       <div className="mc-mobile-card-row">
                         <span className="mc-mobile-card-label">Date:</span>
                         <span className="mc-mobile-card-value">{tx.date}</span>

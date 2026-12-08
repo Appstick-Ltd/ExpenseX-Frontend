@@ -693,6 +693,18 @@ export async function getSubscriptionHistory(params?: any): Promise<any> {
   }
 }
 
+export async function getCreditPurchaseHistory(params?: any): Promise<any> {
+  try {
+    const q = new URLSearchParams();
+    if (params?.page) q.set('page', params.page.toString());
+    if (params?.limit) q.set('limit', params.limit.toString());
+    const query = q.toString() ? `?${q.toString()}` : '';
+    return await adminFetch(`/google-play/credits/history${query}`, { method: 'GET' });
+  } catch {
+    return { success: true, data: [] };
+  }
+}
+
 /* ==========================================================================
    SETTINGS & CURRENCY
    ========================================================================== */
