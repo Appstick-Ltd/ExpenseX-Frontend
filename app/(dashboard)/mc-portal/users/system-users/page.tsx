@@ -387,12 +387,21 @@ export default function SystemUsersPage() {
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
+      const PAGE_SIZE = 500;
       const [resUsers, activeSubMap] = await Promise.all([
-        getUsers({ limit: 500 }),
+        getUsers({ limit: PAGE_SIZE, page: 1 }),
         fetchActiveSubscriptionsMap(),
       ]);
 
-      const rawItems = extractListFromResponse<UserItem>(resUsers).items || [];
+      const rawItems = [...(extractListFromResponse<UserItem>(resUsers).items || [])];
+      const metaTotal = Number(resUsers?.data?.meta?.total ?? resUsers?.meta?.total ?? 0);
+      // Load remaining pages so the stats cover every user (not just the first 500)
+      for (let pg = 2; rawItems.length < metaTotal && pg <= 50; pg++) {
+        const next = await getUsers({ limit: PAGE_SIZE, page: pg });
+        const nextItems = extractListFromResponse<UserItem>(next).items || [];
+        if (nextItems.length === 0) break;
+        rawItems.push(...nextItems);
+      }
       const enrichedAll = rawItems.map((u) => enrichUserWithSubscription(u, activeSubMap));
 
       // Compute global stats
@@ -404,11 +413,13 @@ export default function SystemUsersPage() {
         (u) => Boolean(u.isPro || u.activeSubscription) && Boolean(u.isCoinRedeemed || isCoinRedeemedSub(u.activeSubscription)),
       ).length;
       const freeUsers = Math.max(0, totalUsers - proUsers);
-      const totalAiCredit = enrichedAll.reduce(
+      // AI pool = remaining credits of active (non-deleted) users only
+      const liveUsers = enrichedAll.filter((u) => u.status !== 'deleted' && u.status !== false);
+      const totalAiCredit = liveUsers.reduce(
         (sum, u) => sum + Number(u.ai_credit ?? u.aiCredit ?? 0),
         0,
       );
-      const avgAiCredit = enrichedAll.length > 0 ? totalAiCredit / enrichedAll.length : 0;
+      const avgAiCredit = liveUsers.length > 0 ? totalAiCredit / liveUsers.length : 0;
       const countries = Array.from(
         new Set(enrichedAll.map((u) => u.country).filter(Boolean)),
       ) as string[];

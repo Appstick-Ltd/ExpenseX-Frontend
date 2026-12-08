@@ -99,20 +99,6 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
         overviewData = val?.data || (val?.success ? val : null);
       }
 
-      // Sync total registered users with User Management page count
-      if (resUsers?.status === 'fulfilled' && resUsers.value) {
-        const uVal: any = resUsers.value;
-        const totalRegistered = uVal?.data?.meta?.total ?? uVal?.meta?.total;
-        if (totalRegistered !== undefined && totalRegistered !== null) {
-          if (!overviewData) overviewData = {};
-          if (!overviewData.kpi) overviewData.kpi = {};
-          overviewData.kpi.totalUsers = Number(totalRegistered) || 0;
-          if (overviewData.usersByPlan) {
-            overviewData.usersByPlan.totalUsers = Number(totalRegistered) || 0;
-          }
-        }
-      }
-
       let subItems: any[] = [];
       if (resHistory.status === 'fulfilled') {
         const hVal: any = resHistory.value;
@@ -616,7 +602,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
             </div>
             <div>
               <div style={{ fontSize: 12, color: '#64748B', fontWeight: 500, marginBottom: 2 }}>
-                Total Users
+                Total Active Users
               </div>
               <div style={{ fontSize: 24, fontWeight: 700, color: '#0F172A', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
                 {kpi.totalUsers.toLocaleString()}
@@ -1089,7 +1075,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ onNavigateTab }) => {
                   {(Number(dashboardData?.usersByPlan?.totalUsers ?? kpi.totalUsers) || 0).toLocaleString()}
                 </div>
                 <div style={{ fontSize: 11, color: '#64748B', fontWeight: 500 }}>
-                  Total Users
+                  Total Active Users
                 </div>
               </div>
             </div>
