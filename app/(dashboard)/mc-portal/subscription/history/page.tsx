@@ -2,6 +2,7 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   getSubscriptionHistory,
+  getCreditPurchaseHistory,
   extractListFromResponse,
 } from '../../../../helpers/backend';
 import {
@@ -84,6 +85,11 @@ export interface SubscriptionHistoryItem {
   lastCreditGrantDate?: string;
   createdAt?: string;
   cancelReason?: number;
+  // 'subscription' = GooglePlaySubscription, 'credit' = CreditPurchase (AI credits)
+  purchaseType?: 'subscription' | 'credit';
+  productId?: string;
+  creditsAdded?: number;
+  purchaseTime?: string;
   [key: string]: any;
 }
 
@@ -151,6 +157,45 @@ const isCoinRedeemedSub = (item?: Partial<SubscriptionHistoryItem> | null): bool
   return false;
 };
 
+const isCreditPurchase = (item?: Partial<SubscriptionHistoryItem> | null): boolean =>
+  item?.purchaseType === 'credit';
+
+// Credit purchase statuses that mean the payment went through
+const isSuccessfulStatus = (item: Partial<SubscriptionHistoryItem>): boolean => {
+  const s = (item.status || '').toLowerCase();
+  if (s === 'active') return true;
+  return isCreditPurchase(item) && (s === 'consumed' || s === 'verified');
+};
+
+const getCreditLabel = (item: Partial<SubscriptionHistoryItem>): string => {
+  const credits = Number(item.creditsAdded || 0);
+  return credits > 0 ? `${credits.toLocaleString()} AI Credits` : item.productId || 'AI Credits';
+};
+
+const renderTypeBadge = (item: Partial<SubscriptionHistoryItem>) => {
+  const credit = isCreditPurchase(item);
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 4,
+        padding: '3px 8px',
+        borderRadius: 6,
+        fontSize: 11,
+        fontWeight: 700,
+        whiteSpace: 'nowrap',
+        background: credit ? '#FFFBEB' : '#EFF6FF',
+        color: credit ? '#B45309' : '#1D4ED8',
+        border: `1px solid ${credit ? '#FDE68A' : '#BFDBFE'}`,
+      }}
+    >
+      {credit ? <Sparkles size={11} /> : <Layers size={11} />}
+      {credit ? 'Credit' : 'Subscription'}
+    </span>
+  );
+};
+
 export default function SubscriptionHistoryPage() {
   const [historyList, setHistoryList] = useState<SubscriptionHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -161,6 +206,7 @@ export default function SubscriptionHistoryPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'refunded' | 'other'>('all');
   const [currencyFilter, setCurrencyFilter] = useState<string>('all');
   const [sourceFilter, setSourceFilter] = useState<'all' | 'paid' | 'coin'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'subscription' | 'credit'>('all');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [total, setTotal] = useState(0);
@@ -182,13 +228,37 @@ export default function SubscriptionHistoryPage() {
   const fetchHistory = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await getSubscriptionHistory({
-        limit: 500,
-      });
+      const [subRes, creditRes] = await Promise.allSettled([
+        getSubscriptionHistory({ limit: 500 }),
+        getCreditPurchaseHistory({ limit: 500 }),
+      ]);
 
-      const parsed = extractListFromResponse<SubscriptionHistoryItem>(res);
-      setHistoryList(parsed.items || []);
-      setTotal(parsed.total || (parsed.items || []).length);
+      if (subRes.status === 'rejected') throw subRes.reason;
+
+      const subs = (extractListFromResponse<SubscriptionHistoryItem>(subRes.value).items || []).map(
+        (item) => ({ ...item, purchaseType: 'subscription' as const })
+      );
+
+      let credits: SubscriptionHistoryItem[] = [];
+      if (creditRes.status === 'fulfilled') {
+        credits = (extractListFromResponse<SubscriptionHistoryItem>(creditRes.value).items || []).map(
+          (item) => ({
+            ...item,
+            purchaseType: 'credit' as const,
+            startTime: item.purchaseTime || item.createdAt,
+          })
+        );
+      } else {
+        console.error('Failed to load credit purchase history:', creditRes.reason);
+      }
+
+      const merged = [...subs, ...credits].sort(
+        (a, b) =>
+          new Date(b.startTime || b.createdAt || 0).getTime() -
+          new Date(a.startTime || a.createdAt || 0).getTime()
+      );
+      setHistoryList(merged);
+      setTotal(merged.length);
     } catch (err: any) {
       console.error('Failed to load subscription history:', err);
       showErrorToast(err?.message || 'Failed to load subscription history.');
@@ -209,7 +279,7 @@ export default function SubscriptionHistoryPage() {
     historyList.forEach((item) => {
       const curr = (item.currency || 'USD').toUpperCase().trim();
       const amt = Number(item.amount) || 0;
-      const isActive = (item.status || '').toLowerCase() === 'active';
+      const isActive = isSuccessfulStatus(item);
 
       if (!map[curr]) {
         map[curr] = { total: 0, count: 0, activeCount: 0 };
@@ -254,15 +324,22 @@ export default function SubscriptionHistoryPage() {
 
     // Status filter
     if (statusFilter === 'active') {
-      result = result.filter((item) => (item.status || '').toLowerCase() === 'active');
+      result = result.filter((item) => isSuccessfulStatus(item));
     } else if (statusFilter === 'refunded') {
       result = result.filter((item) => (item.status || '').toLowerCase() === 'refunded');
     } else if (statusFilter === 'other') {
       result = result.filter(
         (item) =>
-          (item.status || '').toLowerCase() !== 'active' &&
+          !isSuccessfulStatus(item) &&
           (item.status || '').toLowerCase() !== 'refunded'
       );
+    }
+
+    // Type filter (Subscription vs Credit purchase)
+    if (typeFilter === 'credit') {
+      result = result.filter((item) => isCreditPurchase(item));
+    } else if (typeFilter === 'subscription') {
+      result = result.filter((item) => !isCreditPurchase(item));
     }
 
     // Currency filter
@@ -304,7 +381,8 @@ export default function SubscriptionHistoryPage() {
         // Plan info
         const planNameEn = (item.subscriptionPlan?.name?.en || '').toLowerCase();
         const planNameBn = (item.subscriptionPlan?.name?.bn || '').toLowerCase();
-        const productId = (item.subscriptionPlan?.productId || '').toLowerCase();
+        const productId = (item.subscriptionPlan?.productId || item.productId || '').toLowerCase();
+        const typeLabel = isCreditPurchase(item) ? `credit ${getCreditLabel(item)}`.toLowerCase() : 'subscription';
 
         // Amount / currency
         const amountStr = String(item.amount ?? '');
@@ -322,6 +400,7 @@ export default function SubscriptionHistoryPage() {
           planNameEn.includes(q) ||
           planNameBn.includes(q) ||
           productId.includes(q) ||
+          typeLabel.includes(q) ||
           amountStr.includes(q) ||
           currency.includes(q)
         );
@@ -329,7 +408,7 @@ export default function SubscriptionHistoryPage() {
     }
 
     return result;
-  }, [historyList, statusFilter, currencyFilter, sourceFilter, search]);
+  }, [historyList, statusFilter, currencyFilter, sourceFilter, typeFilter, search]);
 
   // Pagination calculation
   const totalItems = filteredList.length;
@@ -342,9 +421,7 @@ export default function SubscriptionHistoryPage() {
   // Statistics calculation
   const stats = useMemo(() => {
     const totalCount = historyList.length;
-    const activeCount = historyList.filter(
-      (h) => (h.status || '').toLowerCase() === 'active'
-    ).length;
+    const activeCount = historyList.filter((h) => isSuccessfulStatus(h)).length;
     const refundedCount = historyList.filter(
       (h) => (h.status || '').toLowerCase() === 'refunded'
     ).length;
@@ -368,7 +445,9 @@ export default function SubscriptionHistoryPage() {
   // Status badge styling
   const renderStatusBadge = (status?: string) => {
     const s = (status || 'unknown').toLowerCase();
-    if (s === 'active') {
+    // Credit purchases: consumed/verified = credits delivered
+    const isCreditDone = s === 'consumed' || s === 'verified';
+    if (s === 'active' || isCreditDone) {
       return (
         <span
           style={{
@@ -392,7 +471,7 @@ export default function SubscriptionHistoryPage() {
               boxShadow: '0 0 0 2px rgba(34, 197, 94, 0.25)',
             }}
           />
-          Active
+          {isCreditDone ? 'Completed' : 'Active'}
         </span>
       );
     }
@@ -948,6 +1027,35 @@ export default function SubscriptionHistoryPage() {
             </select>
           </div>
 
+          {/* Purchase Type Filter Dropdown */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mc-text-subtle)' }}>
+              Type:
+            </span>
+            <select
+              value={typeFilter}
+              onChange={(e) => {
+                setTypeFilter(e.target.value as 'all' | 'subscription' | 'credit');
+                setPage(1);
+              }}
+              style={{
+                padding: '5px 10px',
+                borderRadius: 8,
+                border: '1px solid #E2E8F0',
+                background: '#FFFFFF',
+                fontSize: 12,
+                fontWeight: 600,
+                color: typeFilter !== 'all' ? 'var(--mc-brand-purple)' : 'var(--mc-text-main)',
+                cursor: 'pointer',
+                outline: 'none',
+              }}
+            >
+              <option value="all">All Types</option>
+              <option value="subscription">Subscription</option>
+              <option value="credit">AI Credit</option>
+            </select>
+          </div>
+
           {/* Currency Filter Dropdown */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--mc-text-subtle)' }}>
@@ -1058,6 +1166,7 @@ export default function SubscriptionHistoryPage() {
                 >
                   <th style={{ padding: '12px 14px', width: 40, textAlign: 'center' }}>#</th>
                   <th style={{ padding: '12px 16px' }}>User</th>
+                  <th style={{ padding: '12px 16px' }}>Type</th>
                   <th style={{ padding: '12px 16px' }}>Plan</th>
                   <th style={{ padding: '12px 16px' }}>Order ID</th>
                   <th style={{ padding: '12px 16px' }}>Amount</th>
@@ -1073,6 +1182,7 @@ export default function SubscriptionHistoryPage() {
                     columns={[
                       { width: 20, align: 'center' },
                       { isAvatar: true },
+                      { isBadge: true, width: 80 },
                       { width: 110 },
                       { width: 140 },
                       { width: 70 },
@@ -1083,7 +1193,7 @@ export default function SubscriptionHistoryPage() {
                   />
                 ) : paginatedList.length === 0 ? (
                   <tr>
-                    <td colSpan={8} style={{ padding: '50px 20px', textAlign: 'center' }}>
+                    <td colSpan={9} style={{ padding: '50px 20px', textAlign: 'center' }}>
                       <div
                         style={{
                           display: 'flex',
@@ -1107,12 +1217,12 @@ export default function SubscriptionHistoryPage() {
                           <CreditCard size={24} />
                         </div>
                         <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--mc-text-main)' }}>
-                          No subscription history found
+                          No payment history found
                         </span>
                         <span style={{ fontSize: 12, color: 'var(--mc-text-subtle)' }}>
                           {search
                             ? `No records match "${search}". Try a different keyword.`
-                            : 'No subscription purchases recorded yet.'}
+                            : 'No purchases recorded yet.'}
                         </span>
                         {search && (
                           <button
@@ -1148,13 +1258,15 @@ export default function SubscriptionHistoryPage() {
                         ? item.user
                         : userObj?._id || '';
 
-                    const planName =
-                      item.subscriptionPlan?.name?.en ||
-                      item.basePlanId ||
-                      item.subscriptionId ||
-                      'Subscription';
-                    const planNameBn = item.subscriptionPlan?.name?.bn;
-                    const isCoinRedeemed = isCoinRedeemedSub(item);
+                    const isCredit = isCreditPurchase(item);
+                    const planName = isCredit
+                      ? getCreditLabel(item)
+                      : item.subscriptionPlan?.name?.en ||
+                        item.basePlanId ||
+                        item.subscriptionId ||
+                        'Subscription';
+                    const planNameBn = isCredit ? undefined : item.subscriptionPlan?.name?.bn;
+                    const isCoinRedeemed = !isCredit && isCoinRedeemedSub(item);
                     const coinSpent = Number(item.coin ?? 0);
 
                     return (
@@ -1223,6 +1335,9 @@ export default function SubscriptionHistoryPage() {
                           </div>
                         </td>
 
+                        {/* Type */}
+                        <td style={{ padding: '14px 16px' }}>{renderTypeBadge(item)}</td>
+
                         {/* Plan */}
                         <td style={{ padding: '14px 16px' }}>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -1247,11 +1362,13 @@ export default function SubscriptionHistoryPage() {
                                   fontWeight: 600,
                                   padding: '1px 6px',
                                   borderRadius: 4,
-                                  background: '#EFF6FF',
-                                  color: '#2563EB',
+                                  background: isCredit ? '#FFFBEB' : '#EFF6FF',
+                                  color: isCredit ? '#B45309' : '#2563EB',
                                 }}
                               >
-                                {item.basePlanId || item.subscriptionPlan?.productId || 'plan'}
+                                {isCredit
+                                  ? item.productId || 'credits'
+                                  : item.basePlanId || item.subscriptionPlan?.productId || 'plan'}
                               </span>
                               {isCoinRedeemed && (
                                 <span
@@ -1355,7 +1472,9 @@ export default function SubscriptionHistoryPage() {
                               {formatShortDate(item.startTime || item.createdAt)}
                             </span>
                             <span style={{ fontSize: 11, color: 'var(--mc-text-subtle)' }}>
-                              Exp: {formatShortDate(item.expiryTime)}
+                              {isCredit
+                                ? 'One-time purchase'
+                                : `Exp: ${formatShortDate(item.expiryTime)}`}
                             </span>
                           </div>
                         </td>
@@ -1370,7 +1489,7 @@ export default function SubscriptionHistoryPage() {
                           <button
                             type="button"
                             onClick={() => setSelectedItem(item)}
-                            title="View Subscription Details"
+                            title="View Details"
                             style={{
                               border: '1px solid #E2E8F0',
                               background: '#FFFFFF',
@@ -1417,7 +1536,7 @@ export default function SubscriptionHistoryPage() {
           >
             <CreditCard size={28} color="var(--mc-text-muted)" style={{ margin: '0 auto 8px' }} />
             <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--mc-text-main)' }}>
-              No subscriptions found
+              No payments found
             </div>
           </div>
         ) : (
@@ -1427,7 +1546,8 @@ export default function SubscriptionHistoryPage() {
                 item.user && typeof item.user === 'object'
                   ? (item.user as SubscriptionHistoryUser)
                   : null;
-              const isCoinRedeemed = isCoinRedeemedSub(item);
+              const isCredit = isCreditPurchase(item);
+              const isCoinRedeemed = !isCredit && isCoinRedeemedSub(item);
               const coinSpent = Number(item.coin ?? 0);
 
               return (
@@ -1476,7 +1596,12 @@ export default function SubscriptionHistoryPage() {
                   >
                     <div>
                       <div style={{ fontWeight: 600, color: 'var(--mc-text-main)', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span>{item.subscriptionPlan?.name?.en || item.basePlanId || 'Plan'}</span>
+                        {renderTypeBadge(item)}
+                        <span>
+                          {isCredit
+                            ? getCreditLabel(item)
+                            : item.subscriptionPlan?.name?.en || item.basePlanId || 'Plan'}
+                        </span>
                         {isCoinRedeemed && (
                           <span
                             style={{
@@ -1498,7 +1623,9 @@ export default function SubscriptionHistoryPage() {
                         )}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--mc-text-subtle)' }}>
-                        Exp: {formatShortDate(item.expiryTime)}
+                        {isCredit
+                          ? `Purchased: ${formatShortDate(item.startTime || item.createdAt)}`
+                          : `Exp: ${formatShortDate(item.expiryTime)}`}
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
@@ -1715,7 +1842,7 @@ export default function SubscriptionHistoryPage() {
                 </div>
                 <div>
                   <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--mc-text-main)' }}>
-                    Subscription Details
+                    {isCreditPurchase(selectedItem) ? 'AI Credit Purchase Details' : 'Subscription Details'}
                   </h3>
                   <span style={{ fontSize: 12, color: 'var(--mc-text-subtle)' }}>
                     {isCoinRedeemedSub(selectedItem)
@@ -1762,7 +1889,10 @@ export default function SubscriptionHistoryPage() {
                   <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--mc-text-muted)' }}>
                     ORDER STATUS
                   </span>
-                  <div style={{ marginTop: 2 }}>{renderStatusBadge(selectedItem.status)}</div>
+                  <div style={{ marginTop: 2, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {renderStatusBadge(selectedItem.status)}
+                    {renderTypeBadge(selectedItem)}
+                  </div>
                 </div>
 
                 <div style={{ textAlign: 'right' }}>
@@ -1847,9 +1977,11 @@ export default function SubscriptionHistoryPage() {
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: 'var(--mc-text-muted)' }}>Subscription ID:</span>
+                    <span style={{ color: 'var(--mc-text-muted)' }}>
+                      {isCreditPurchase(selectedItem) ? 'Product ID:' : 'Subscription ID:'}
+                    </span>
                     <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>
-                      {selectedItem.subscriptionId || '—'}
+                      {(isCreditPurchase(selectedItem) ? selectedItem.productId : selectedItem.subscriptionId) || '—'}
                     </span>
                   </div>
 
@@ -1880,7 +2012,49 @@ export default function SubscriptionHistoryPage() {
                 </div>
               </div>
 
+              {/* Credit Purchase Information */}
+              {isCreditPurchase(selectedItem) && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--mc-text-muted)', textTransform: 'uppercase' }}>
+                    AI Credit Purchase Details
+                  </span>
+                  <div
+                    style={{
+                      background: '#FFFBEB',
+                      borderRadius: 10,
+                      padding: 12,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                      fontSize: 12,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--mc-text-muted)' }}>Package:</span>
+                      <span style={{ fontWeight: 600 }}>{getCreditLabel(selectedItem)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--mc-text-muted)' }}>Product ID:</span>
+                      <span style={{ fontWeight: 600, color: '#B45309', fontFamily: 'monospace' }}>
+                        {selectedItem.productId || '—'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--mc-text-muted)' }}>Credits Added:</span>
+                      <span style={{ fontWeight: 600, color: '#D97706' }}>
+                        ✨ {Number(selectedItem.creditsAdded || 0).toLocaleString()} Credits
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--mc-text-muted)' }}>Purchase Type:</span>
+                      <span style={{ fontWeight: 600 }}>One-time (Consumable)</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Plan Information */}
+              {!isCreditPurchase(selectedItem) && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--mc-text-muted)', textTransform: 'uppercase' }}>
                   Subscription Plan Details
@@ -1938,6 +2112,7 @@ export default function SubscriptionHistoryPage() {
                   </div>
                 </div>
               </div>
+              )}
 
               {/* Timestamps Section */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1955,14 +2130,25 @@ export default function SubscriptionHistoryPage() {
                     fontSize: 12,
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: 'var(--mc-text-muted)' }}>Started At:</span>
-                    <span>{formatDate(selectedItem.startTime || selectedItem.createdAt)}</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: 'var(--mc-text-muted)' }}>Expires At:</span>
-                    <span style={{ fontWeight: 600 }}>{formatDate(selectedItem.expiryTime)}</span>
-                  </div>
+                  {isCreditPurchase(selectedItem) ? (
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--mc-text-muted)' }}>Purchased At:</span>
+                      <span style={{ fontWeight: 600 }}>
+                        {formatDate(selectedItem.purchaseTime || selectedItem.createdAt)}
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: 'var(--mc-text-muted)' }}>Started At:</span>
+                        <span>{formatDate(selectedItem.startTime || selectedItem.createdAt)}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span style={{ color: 'var(--mc-text-muted)' }}>Expires At:</span>
+                        <span style={{ fontWeight: 600 }}>{formatDate(selectedItem.expiryTime)}</span>
+                      </div>
+                    </>
+                  )}
                   {selectedItem.lastCreditGrantDate && (
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: 'var(--mc-text-muted)' }}>Last Credit Grant:</span>
