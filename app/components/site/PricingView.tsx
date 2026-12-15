@@ -61,7 +61,7 @@ const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   GBP: '£',
 };
 
-const PLAN_ORDER = ['monthly', '3-month', '6-month', 'yearly'];
+const PLAN_ORDER = ['starter', 'monthly', '3-month', '6-month', 'yearly'];
 
 const sortBasePlans = (plans: BasePlan[]): BasePlan[] => {
   return [...plans].sort((a, b) => {
@@ -346,6 +346,7 @@ export const PricingView: React.FC = () => {
 
   const getPlanDurationLabel = (planId: string) => {
     switch (planId) {
+      case 'starter':
       case 'monthly':
         return '/ month';
       case '3-month':
