@@ -77,7 +77,7 @@ export const PrivacyPolicyView: React.FC = () => {
               Privacy Policy &amp; Data Rights
             </h1>
             <p style={{ fontSize: '15px', color: 'var(--text-muted)' }}>
-              Effective Date: October 1, 2026 &bull; Published by Appstick &bull; Last Revised: October 12, 2026
+              Effective Date: October 1, 2026 &bull; Published by Appstick &bull; Last Revised: December 16, 2026
             </p>
           </div>
 
@@ -96,7 +96,7 @@ export const PrivacyPolicyView: React.FC = () => {
                 <span style={{ fontSize: '15px', fontWeight: 700, color: '#FFFFFF' }}>Zero Data Selling</span>
               </div>
               <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
-                We never monetize, broker, or sell personal records or receipts to third-party advertisers.
+                We never sell your personal records or receipts, and your financial content is never shared with advertisers.
               </p>
             </div>
 
@@ -157,6 +157,8 @@ export const PrivacyPolicyView: React.FC = () => {
                 <li><strong>Receipt Photos &amp; Documents:</strong> Camera captures and uploaded digital images of receipts and invoices. Our vision processing pipeline extracts merchant name, total amount, taxes, currency, and line items.</li>
                 <li><strong>Spoken Audio Logs:</strong> Temporary audio voice logs recorded when utilizing hands-free voice logging. Voice inputs are transcribed into structured financial parameters and discarded immediately after processing.</li>
                 <li><strong>Bank Notification SMS Alerts:</strong> When users grant on-device SMS access permissions on supported mobile devices, our system parses incoming transactional debit/credit notifications. Personal text messages outside banking financial patterns are never inspected or uploaded.</li>
+                <li><strong>Purchase &amp; Subscription Data:</strong> Subscription status, purchased credit packs, transaction identifiers, and payment status. Payments are processed by Google Play Billing (Android), Apple In-App Purchase (iOS), or our payment partner Polar (card payments). We never receive or store your full card number.</li>
+                <li><strong>Device &amp; Usage Data:</strong> Device model, operating system version, app version, language, advertising identifier (IDFA on iOS, Advertising ID on Android), and in-app interaction events used for analytics and advertising measurement.</li>
                 <li><strong>Digital Invoices &amp; Email Receipts (In Development):</strong> Planned for Phase 2—forwarded or synchronized purchase confirmation emails will be processed only upon explicit user opt-in when launched.</li>
               </ul>
             </section>
@@ -179,8 +181,39 @@ export const PrivacyPolicyView: React.FC = () => {
 
             <section>
               <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#FFFFFF', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <Shield size={20} color="var(--purple-light)" />
+                4. Advertising, Analytics &amp; Tracking
+              </h2>
+              <p>
+                To measure and improve our own advertising (for example Facebook / Instagram ad campaigns), the app uses the Meta (Facebook) SDK and similar analytics tools. These tools may collect:
+              </p>
+              <ul style={{ paddingLeft: '24px', marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <li><strong>Device identifiers:</strong> your device&apos;s advertising identifier (IDFA / Advertising ID) and device ID.</li>
+                <li><strong>Product interaction:</strong> app installs, opens, sign-ups, purchases, and similar in-app events.</li>
+                <li><strong>Purpose:</strong> third-party advertising, attributing installs to ad campaigns, and app analytics. This data may be linked to your device or account.</li>
+              </ul>
+              <p style={{ marginTop: '10px' }}>
+                <strong>We do not share the content of your financial records</strong> (transactions, receipts, balances, budgets, or voice and SMS content) with advertising or analytics partners.
+              </p>
+              <p style={{ marginTop: '10px' }}>
+                <strong>Your choices:</strong> on iOS, go to Settings &rarr; Privacy &amp; Security &rarr; Tracking and turn off tracking for ExpenseX. On Android, go to Settings &rarr; Privacy &rarr; Ads and delete or reset your advertising ID. Declining tracking does not limit any app feature.
+              </p>
+            </section>
+
+            <section>
+              <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#FFFFFF', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <KeyRound size={20} color="var(--purple-light)" />
+                5. Purchases &amp; Subscriptions
+              </h2>
+              <p>
+                Subscriptions and credit packs are billed through Google Play (Android), the Apple App Store (iOS), or by card through Polar, our merchant-of-record payment partner. These providers handle your payment details under their own privacy policies. We receive only the information needed to activate your plan or credits, such as the product purchased, transaction status, and renewal or cancellation state.
+              </p>
+            </section>
+
+            <section>
+              <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#FFFFFF', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <CheckCircle2 size={20} color="#10B981" />
-                4. Data Retention &amp; Storage Lifecycle
+                6. Data Retention &amp; Storage Lifecycle
               </h2>
               <p>
                 We do not promise unrealistic &ldquo;zero retention&rdquo; while an account remains active, because continuous financial tracking requires historical records to compute your spending analytics, category breakdowns, and dynamic envelope budget balances:
@@ -195,17 +228,17 @@ export const PrivacyPolicyView: React.FC = () => {
             <section>
               <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#FFFFFF', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <Trash2 size={20} color="#EF4444" />
-                5. User Data Deletion, Account Erasure &amp; Sovereignty Rights
+                7. User Data Deletion, Account Erasure &amp; Sovereignty Rights
               </h2>
               <p>
                 You retain complete sovereign control over your personal and financial data. In adherence to global privacy regulations and mobile application platform policies (including Google Play and Apple App Store data deletion standards), we provide unambiguous, self-service, and support-assisted pathways to delete your data:
               </p>
 
               <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                {/* 5.1 How to Request Deletion */}
+                {/* 7.1 How to Request Deletion */}
                 <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-medium)', borderRadius: '16px', padding: '20px' }}>
                   <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#FFFFFF', marginBottom: '10px' }}>
-                    5.1 How to Request Account &amp; Data Deletion
+                    7.1 How to Request Account &amp; Data Deletion
                   </h3>
                   <p style={{ margin: '0 0 10px 0' }}>Users can initiate permanent account and data deletion through either of the following methods:</p>
                   <ul style={{ paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -218,10 +251,10 @@ export const PrivacyPolicyView: React.FC = () => {
                   </ul>
                 </div>
 
-                {/* 5.2 Scope of Data Permanently Deleted */}
+                {/* 7.2 Scope of Data Permanently Deleted */}
                 <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-medium)', borderRadius: '16px', padding: '20px' }}>
                   <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#FFFFFF', marginBottom: '10px' }}>
-                    5.2 Scope of Data Permanently Deleted
+                    7.2 Scope of Data Permanently Deleted
                   </h3>
                   <p style={{ margin: '0 0 10px 0' }}>Upon processing your deletion request, the following records are permanently and irreversibly purged:</p>
                   <ul style={{ paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -232,10 +265,10 @@ export const PrivacyPolicyView: React.FC = () => {
                   </ul>
                 </div>
 
-                {/* 5.3 Timelines & SLA */}
+                {/* 7.3 Timelines & SLA */}
                 <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-medium)', borderRadius: '16px', padding: '20px' }}>
                   <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#FFFFFF', marginBottom: '10px' }}>
-                    5.3 Deletion Execution Timelines
+                    7.3 Deletion Execution Timelines
                   </h3>
                   <ul style={{ paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <li><strong>Immediate Account Revocation:</strong> Your account is instantly deactivated, active sessions are invalidated, and you are signed out across all devices.</li>
@@ -244,10 +277,10 @@ export const PrivacyPolicyView: React.FC = () => {
                   </ul>
                 </div>
 
-                {/* 5.4 Pre-Deletion Data Portability */}
+                {/* 7.4 Pre-Deletion Data Portability */}
                 <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-medium)', borderRadius: '16px', padding: '20px' }}>
                   <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#FFFFFF', marginBottom: '10px' }}>
-                    5.4 Data Portability Prior to Deletion
+                    7.4 Data Portability Prior to Deletion
                   </h3>
                   <p style={{ margin: 0 }}>
                     Because data deletion is permanent and cannot be recovered, users have the right to download and export their complete financial ledger in open formats (standard CSV and JSON) directly from the application settings before requesting deletion.
@@ -259,7 +292,7 @@ export const PrivacyPolicyView: React.FC = () => {
             <section>
               <h2 style={{ fontSize: '20px', fontWeight: 800, color: '#FFFFFF', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '10px' }}>
                 <Building2 size={20} color="var(--purple-light)" />
-                6. Contact &amp; Governance Channels
+                8. Contact &amp; Governance Channels
               </h2>
               <div style={{ background: 'rgba(255, 255, 255, 0.03)', border: '1px solid var(--border-medium)', borderRadius: '16px', padding: '24px' }}>
                 <div style={{ fontWeight: 700, color: '#FFFFFF', fontSize: '16px', marginBottom: '4px' }}>Appstick (ExpenseX AI Privacy Governance)</div>
