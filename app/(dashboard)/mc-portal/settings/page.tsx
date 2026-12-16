@@ -106,6 +106,7 @@ export default function AdminGeneralSettingsPage() {
   const [inputTokenPerCredit, setInputTokenPerCredit] = useState<number | string>(1);
   const [outputTokenPerCredit, setOutputTokenPerCredit] = useState<number | string>(1);
   const [discordChannel, setDiscordChannel] = useState<string>('');
+  const [showSubscription, setShowSubscription] = useState<boolean>(true);
 
   // Uploading state
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -138,6 +139,7 @@ export default function AdminGeneralSettingsPage() {
         setInputTokenPerCredit(d.inputTokenPerCredit !== undefined ? d.inputTokenPerCredit : 1);
         setOutputTokenPerCredit(d.outputTokenPerCredit !== undefined ? d.outputTokenPerCredit : 1);
         setDiscordChannel(d.discordChannel || '');
+        setShowSubscription(d.showSubscription !== false);
       }
     } catch (err: any) {
       console.warn('Could not load settings from backend:', err);
@@ -191,6 +193,7 @@ export default function AdminGeneralSettingsPage() {
       inputTokenPerCredit: inputTokenPerCredit !== '' ? Number(inputTokenPerCredit) : 1,
       outputTokenPerCredit: outputTokenPerCredit !== '' ? Number(outputTokenPerCredit) : 1,
       discordChannel: discordChannel.trim(),
+      showSubscription,
     };
 
     try {
@@ -439,6 +442,61 @@ export default function AdminGeneralSettingsPage() {
                 value={maxFreeAmountLimit}
                 onChange={(e) => setMaxFreeAmountLimit(e.target.value)}
               />
+
+              {/* Show Subscription (iOS only) */}
+              <div>
+                <label className="mc-label">Show Subscription (showSubscription)</label>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 16,
+                    minHeight: 44,
+                    padding: '0 14px',
+                    border: '1px solid var(--mc-border, #e5e7eb)',
+                    borderRadius: 10,
+                    background: '#fff',
+                  }}
+                >
+                  <span style={{ fontSize: 13, color: '#4b5563' }}>
+                    {showSubscription
+                      ? 'On - subscription, refer, unlock & coin visible'
+                      : 'Off - hidden in the iOS app (Android unaffected)'}
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showSubscription}
+                    onClick={() => setShowSubscription((v) => !v)}
+                    style={{
+                      position: 'relative',
+                      width: 44,
+                      height: 24,
+                      flexShrink: 0,
+                      border: 'none',
+                      borderRadius: 999,
+                      cursor: 'pointer',
+                      background: showSubscription ? '#7c3aed' : '#d1d5db',
+                      transition: 'background 0.2s',
+                    }}
+                  >
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 2,
+                        left: showSubscription ? 22 : 2,
+                        width: 20,
+                        height: 20,
+                        borderRadius: '50%',
+                        background: '#fff',
+                        boxShadow: '0 1px 3px rgba(0,0,0,.3)',
+                        transition: 'left 0.2s',
+                      }}
+                    />
+                  </button>
+                </div>
+              </div>
 
               {/* Exchange Rate API Key with Eye Toggle */}
               <Input
